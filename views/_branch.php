@@ -1,0 +1,1 @@
+<?php if (is_admin() && count($bl = branches()) > 1): ?><label class="inline"><?= te('branch') ?><select name="b" data-autosubmit><option value=""><?= te('all_branches') ?></option><?= options($bl, $b) ?></select></label><?php endif ?>

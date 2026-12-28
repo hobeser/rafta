@@ -1,0 +1,96 @@
+<?php
+declare(strict_types=1);
+// Database, settings, translation and small helpers.
+
+const ROOT = __DIR__ . '/..';
+
+/** An error whose translated message is safe to show to the user. */
+final class UserError extends RuntimeException {
+    public function __construct(public string $key, public array $params = []) { parent::__construct($key); }
+}
+
+function db(?string $path = null): PDO {
+    static $pdo = null;
+    if ($path !== null) $pdo = null;
+    if ($pdo) return $pdo;
+    $path ??= getenv('RAFTA_DB') ?: ROOT . '/data/rafta.sqlite';
+    $pdo = new PDO('sqlite:' . $path, null, null, [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+    ]);
+    $pdo->exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;');
+    $pdo->exec(file_get_contents(ROOT . '/schema.sql'));
+    if ($path !== ':memory:') @chmod($path, 0600);
+    return $pdo;
+}
+function q(string $sql, array $args = []): PDOStatement { $s = db()->prepare($sql); $s->execute($args); return $s; }
+function rows(string $sql, array $a = []): array { return q($sql, $a)->fetchAll(); }
+function row(string $sql, array $a = []): ?array { return q($sql, $a)->fetch() ?: null; }
+function val(string $sql, array $a = []): mixed { $v = q($sql, $a)->fetchColumn(); return $v === false ? null : $v; }
+
+/** Runs $fn while holding the write lock, so two tills can never sell the same last item. */
+function tx(callable $fn): mixed {
+    db()->exec('BEGIN IMMEDIATE');
+    try { $r = $fn(); db()->exec('COMMIT'); return $r; }
+    catch (Throwable $e) { db()->exec('ROLLBACK'); throw $e; }
+}
+
+function setting(string $k, string $default = ''): string { return (string)(val('SELECT v FROM settings WHERE k=?', [$k]) ?? $default); }
+function set_setting(string $k, string $v): void { q('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', [$k, $v]); }
+function now(): string { return date('Y-m-d H:i:s'); }
+
+const LANGS = ['tr' => 'Türkçe', 'en' => 'English'];
+function lang(?string $set = null): string {
+    static $l = 'en';
+    if ($set !== null && isset(LANGS[$set])) $l = $set;
+    return $l;
+}
+function t(string $key, array $p = []): string {
+    static $all = [];
+    $all[lang()] ??= require ROOT . '/lang/' . lang() . '.php';
+    $s = $all[lang()][$key] ?? $key;
+    foreach ($p as $k => $v) $s = str_replace('{' . $k . '}', (string)$v, $s);
+    return $s;
+}
+function h(mixed $s): string { return htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
+function te(string $key, array $p = []): string { return h(t($key, $p)); }
+
+/** Lower-cases Turkish and English text alike, so "İNCİR", "incir" and "ıncır" all match. */
+function fold(string $s): string {
+    $s = mb_strtolower(strtr($s, ['İ' => 'i', 'I' => 'i', 'ı' => 'i']), 'UTF-8');
+    return strtr($s, ['ş' => 's', 'ğ' => 'g', 'ç' => 'c', 'ö' => 'o', 'ü' => 'u', 'â' => 'a', 'î' => 'i', 'û' => 'u']);
+}
+
+/** Money is stored as whole minor units (kuruş, cents); floats never touch it. */
+function parse_money(string $s): int {
+    $s = preg_replace('/[\s\x{00A0}₺$€£]/u', '', trim($s));
+    if ($s === '') return 0;
+    $c = strrpos($s, ','); $d = strrpos($s, '.');
+    if ($c !== false && $d !== false) {
+        $s = $c > $d ? str_replace(',', '.', str_replace('.', '', $s)) : str_replace(',', '', $s);
+    } elseif ($c !== false) {
+        $s = str_replace(',', '.', $s);
+    } elseif (preg_match('/^\d{1,3}(\.\d{3})+$/', $s) && lang() === 'tr') {
+        $s = str_replace('.', '', $s);
+    }
+    if (!preg_match('/^(\d{1,9})(?:\.(\d{1,2}))?$/', $s, $m)) throw new UserError('err_money');
+    return (int)$m[1] * 100 + (int)str_pad($m[2] ?? '0', 2, '0');
+}
+const CURRENCIES = ['TRY' => '₺', 'EUR' => '€', 'USD' => '$', 'GBP' => '£'];
+function money_plain(int $v): string {
+    $n = number_format(intdiv(abs($v), 100), 0, '', lang() === 'tr' ? '.' : ',');
+    return ($v < 0 ? '-' : '') . $n . (lang() === 'tr' ? ',' : '.') . str_pad((string)(abs($v) % 100), 2, '0', STR_PAD_LEFT);
+}
+function money(int $v): string {
+    $sym = CURRENCIES[setting('currency', 'TRY')] ?? '';
+    return lang() === 'tr' ? money_plain($v) . ' ' . $sym : ($v < 0 ? '-' : '') . $sym . money_plain(abs($v));
+}
+function parse_qty(mixed $s, int $min = 1): int {
+    $v = filter_var(is_string($s) ? trim($s) : $s, FILTER_VALIDATE_INT, ['options' => ['min_range' => $min, 'max_range' => 1000000]]);
+    if ($v === false) throw new UserError('err_qty');
+    return $v;
+}
+function parse_date(?string $s, string $default): string {
+    $d = DateTime::createFromFormat('!Y-m-d', (string)$s);
+    return $d && $d->format('Y-m-d') === $s ? $s : $default;
+}

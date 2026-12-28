@@ -1,0 +1,44 @@
+# Rafta
+
+Tek veya çok şubeli küçük mağazalar için ücretsiz stok ve satış programı. Türkçe ve İngilizce. [English](README.md)
+
+![Satış ekranı](docs/till-tr.png)
+
+- Barkod, kategori, fiyat, maliyet ve kritik stok bilgisiyle ürünler
+- Her şube ve depo için ayrı stok, her değişikliğin kaydı
+- Barkod okuyucuyla çalışan satış ekranı; nakit, kart veya bölünmüş ödeme; indirim; iptal
+- Şubeler arasında yönetici onaylı transfer
+- Günlük ve tarih aralıklı raporlar, CSV yükleme ve indirme
+- Yönetici ve personel hesapları. Personel yalnızca kendi şubesinin satışlarını görür, maliyeti görmez
+
+## Dene
+
+`pdo_sqlite` ve `mbstring` eklentileri açık PHP 8.1 veya üstü gerekir. Başka kurulum yok.
+
+```
+php -S 127.0.0.1:8000 -t public
+```
+
+http://127.0.0.1:8000 adresini aç, mağazanı oluştur, sonra Ürünler sayfasından `examples/urunler.csv` dosyasını yükle.
+
+## Sunucuya kur
+
+1. Dosyaları yükle, sitenin kök klasörünü `public/` yap.
+2. `data/` klasörüne web sunucusunun yazabilmesini sağla.
+3. Siteyi HTTPS ile aç. Kurulum bir kod ister, `data/setup-code.txt` dosyasında yazar.
+
+Kök klasörü değiştiremediğin Apache hostinglerde, paketteki `.htaccess` dosyaları ziyaretçiyi `public/` klasörüne yönlendirmek ve diğer klasörleri kapatmak içindir. Mutlaka kendin dene: `/data/rafta.sqlite` adresi dosya **indirmemeli**. nginx'te bu dosyalar çalışmaz, kök klasör `public/` olmalı.
+
+**Yedek:** her şey `data/rafta.sqlite` içinde. `sqlite3 data/rafta.sqlite ".backup yedek.sqlite"` ile al ya da sunucuyu durdurup `data/` klasörünün tamamını kopyala.
+
+## Sınırları
+
+- Fişler bilgi amaçlıdır. Rafta yazarkasa değildir, fatura kesmez.
+- KDV dökümü henüz yok, adetler tam sayıdır.
+- SQLite kullanır, küçük mağazaya uygundur. Aynı anda çok yoğun çalışan çok sayıda şube için tasarlanmadı.
+
+## Geliştirme
+
+`php tests/run.php` iş kurallarını denetler. Dil eklemek için `lang/en.php` dosyasını kopyala, `src/core.php` içindeki `LANGS` listesine ekle. Katkılar memnuniyetle karşılanır: [CONTRIBUTING.md](CONTRIBUTING.md) ve [SECURITY.md](SECURITY.md).
+
+MIT lisansı. Paketteki Archivo yazı tipi SIL Open Font License ile gelir (`public/assets/fonts/OFL.txt`).

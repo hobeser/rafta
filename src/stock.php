@@ -1,0 +1,161 @@
+<?php
+declare(strict_types=1);
+// Business rules. Every stock change goes through move_stock(), which also writes the history.
+
+function move_stock(int $product, int $branch, int $delta, string $reason, ?int $user, string $note = ''): void {
+    if ($delta === 0) return;
+    q('INSERT OR IGNORE INTO stock(product_id,branch_id,qty) VALUES(?,?,0)', [$product, $branch]);
+    $done = q('UPDATE stock SET qty=qty+? WHERE product_id=? AND branch_id=? AND qty+?>=0', [$delta, $product, $branch, $delta]);
+    if ($done->rowCount() !== 1) {
+        throw new UserError('err_stock', ['name' => val('SELECT name FROM products WHERE id=?', [$product]),
+            'qty' => val('SELECT qty FROM stock WHERE product_id=? AND branch_id=?', [$product, $branch])]);
+    }
+    q('INSERT INTO movements(product_id,branch_id,delta,reason,note,user_id,created_at) VALUES(?,?,?,?,?,?,?)',
+        [$product, $branch, $delta, $reason, $note, $user, now()]);
+}
+
+function save_product(?int $id, array $d): int {
+    $name = trim((string)($d['name'] ?? ''));
+    if ($name === '' || mb_strlen($name) > 200) throw new UserError('err_name');
+    $barcode = trim((string)($d['barcode'] ?? '')) ?: null;
+    if ($barcode !== null && !preg_match('/^[\x21-\x7e]{1,64}$/', $barcode)) throw new UserError('err_barcode');
+    if ($barcode !== null && val('SELECT id FROM products WHERE barcode=? AND id<>?', [$barcode, $id ?? 0]))
+        throw new UserError('err_barcode_taken', ['code' => $barcode]);
+    $f = [$name, fold($name), $barcode, mb_substr(trim((string)($d['category'] ?? '')), 0, 100),
+        parse_money((string)($d['price'] ?? '')), parse_money((string)($d['cost'] ?? '')), parse_qty(($d['low_stock'] ?? '') === '' ? 0 : $d['low_stock'], 0)];
+    if ($id) {
+        q('UPDATE products SET name=?,name_search=?,barcode=?,category=?,price=?,cost=?,low_stock=? WHERE id=?', [...$f, $id]);
+        return $id;
+    }
+    q('INSERT INTO products(name,name_search,barcode,category,price,cost,low_stock,created_at) VALUES(?,?,?,?,?,?,?,?)', [...$f, now()]);
+    return (int)db()->lastInsertId();
+}
+
+/** Sets a counted quantity; the difference is recorded as a movement. */
+function count_stock(int $product, int $branch, int $qty, int $user, string $note = ''): void {
+    tx(function () use ($product, $branch, $qty, $user, $note) {
+        $have = (int)(val('SELECT qty FROM stock WHERE product_id=? AND branch_id=?', [$product, $branch]) ?? 0);
+        move_stock($product, $branch, $qty - $have, 'count', $user, $note);
+    });
+}
+
+/**
+ * Records a sale. Prices come from the database, never from the browser.
+ * $items: [[product_id, qty], ...]. $card: part paid by card, the rest is cash.
+ * The same $token always returns the same sale, so a double click cannot sell twice.
+ */
+function make_sale(string $token, int $branch, int $user, array $items, int $discount, int $card): int {
+    if (!preg_match('/^[a-f0-9]{32}$/', $token)) throw new UserError('err_form');
+    return tx(function () use ($token, $branch, $user, $items, $discount, $card) {
+        if ($old = row('SELECT id,user_id FROM sales WHERE token=?', [$token])) {
+            if ((int)$old['user_id'] !== $user) throw new UserError('err_form');
+            return (int)$old['id'];
+        }
+        $want = [];
+        foreach ($items as $it) {
+            if (!is_array($it) || count($it) < 2) throw new UserError('err_form');
+            $pid = parse_qty($it[0]); $want[$pid] = ($want[$pid] ?? 0) + parse_qty($it[1]);
+        }
+        if (!$want) throw new UserError('err_cart_empty');
+        $lines = []; $sub = 0;
+        foreach ($want as $pid => $n) {
+            $p = row('SELECT id,name,price,cost FROM products WHERE id=? AND active=1', [$pid]) ?? throw new UserError('err_product');
+            $lines[] = [$p, $n]; $sub += $p['price'] * $n;
+        }
+        if ($discount < 0 || $discount > $sub) throw new UserError('err_discount');
+        $total = $sub - $discount;
+        if ($card < 0 || $card > $total) throw new UserError('err_card');
+        q('INSERT INTO sales(token,branch_id,user_id,subtotal,discount,total,cash,card,created_at) VALUES(?,?,?,?,?,?,?,?,?)',
+            [$token, $branch, $user, $sub, $discount, $total, $total - $card, $card, now()]);
+        $sale = (int)db()->lastInsertId();
+        foreach ($lines as [$p, $n]) {
+            q('INSERT INTO sale_items(sale_id,product_id,name,qty,price,cost) VALUES(?,?,?,?,?,?)', [$sale, $p['id'], $p['name'], $n, $p['price'], $p['cost']]);
+            move_stock((int)$p['id'], $branch, -$n, 'sale', $user, '#' . $sale);
+        }
+        return $sale;
+    });
+}
+
+function void_sale(int $sale, int $user): void {
+    tx(function () use ($sale, $user) {
+        $s = row('SELECT * FROM sales WHERE id=?', [$sale]) ?? throw new UserError('err_not_found');
+        if ($s['voided_at']) throw new UserError('err_voided');
+        q('UPDATE sales SET voided_at=?,voided_by=? WHERE id=?', [now(), $user, $sale]);
+        foreach (rows('SELECT product_id,qty FROM sale_items WHERE sale_id=?', [$sale]) as $i)
+            move_stock((int)$i['product_id'], (int)$s['branch_id'], (int)$i['qty'], 'void', $user, '#' . $sale);
+    });
+}
+
+function request_transfer(int $product, int $from, int $to, int $qty, int $user): int {
+    if ($from === $to) throw new UserError('err_same_branch');
+    foreach ([$from, $to] as $b) if (!val('SELECT 1 FROM branches WHERE id=? AND active=1', [$b])) throw new UserError('err_branch');
+    if (!val('SELECT 1 FROM products WHERE id=? AND active=1', [$product])) throw new UserError('err_product');
+    q('INSERT INTO transfers(product_id,from_branch,to_branch,qty,user_id,created_at) VALUES(?,?,?,?,?,?)', [$product, $from, $to, $qty, $user, now()]);
+    return (int)db()->lastInsertId();
+}
+function decide_transfer(int $id, bool $approve, int $user): void {
+    tx(function () use ($id, $approve, $user) {
+        $x = row('SELECT * FROM transfers WHERE id=?', [$id]) ?? throw new UserError('err_not_found');
+        if ($x['status'] !== 'pending') throw new UserError('err_decided');
+        q('UPDATE transfers SET status=?,decided_by=?,decided_at=? WHERE id=?', [$approve ? 'approved' : 'rejected', $user, now(), $id]);
+        if ($approve) {
+            move_stock((int)$x['product_id'], (int)$x['from_branch'], -(int)$x['qty'], 'transfer', $user, 'T' . $id);
+            move_stock((int)$x['product_id'], (int)$x['to_branch'], (int)$x['qty'], 'transfer', $user, 'T' . $id);
+        }
+    });
+}
+
+/** @return array{0:string,1:array} SQL filter and arguments for a date range and optional branch */
+function sale_filter(string $from, string $to, ?int $branch): array {
+    $w = 's.created_at>=? AND s.created_at<=?'; $a = [$from . ' 00:00:00', $to . ' 23:59:59'];
+    if ($branch) { $w .= ' AND s.branch_id=?'; $a[] = $branch; }
+    return [$w, $a];
+}
+function report(string $from, string $to, ?int $branch): array {
+    [$w, $a] = sale_filter($from, $to, $branch); $w .= ' AND s.voided_at IS NULL';
+    $sum = row("SELECT COUNT(*) n, COALESCE(SUM(total),0) total, COALESCE(SUM(cash),0) cash, COALESCE(SUM(card),0) card, COALESCE(SUM(discount),0) discount FROM sales s WHERE $w", $a);
+    $sum['cost'] = (int)val("SELECT COALESCE(SUM(i.qty*i.cost),0) FROM sale_items i JOIN sales s ON s.id=i.sale_id WHERE $w", $a);
+    return ['sum' => $sum,
+        'days' => rows("SELECT substr(s.created_at,1,10) day, COUNT(*) n, SUM(total) total, SUM(cash) cash, SUM(card) card FROM sales s WHERE $w GROUP BY day ORDER BY day DESC", $a),
+        'top' => rows("SELECT i.name, SUM(i.qty) qty, SUM(i.qty*i.price) total FROM sale_items i JOIN sales s ON s.id=i.sale_id WHERE $w GROUP BY i.product_id ORDER BY qty DESC, total DESC LIMIT 10", $a)];
+}
+
+/** Stops spreadsheet programs from running a cell as a formula. */
+function csv_safe(mixed $v): string { $v = (string)$v; return $v !== '' && strpbrk($v[0], "=+-@\t\r") !== false && !is_numeric($v) ? "'" . $v : $v; }
+
+/** Imports products. Existing barcodes are updated. All rows are saved, or none. @return array{0:int,1:int} */
+function import_products(string $file, int $branch, int $user): array {
+    $text = file_get_contents($file);
+    if ($text === false || strlen($text) > 5_000_000) throw new UserError('err_file');
+    if (!mb_check_encoding($text, 'UTF-8')) $text = mb_convert_encoding($text, 'UTF-8', 'ISO-8859-9');
+    $text = preg_replace('/^\xEF\xBB\xBF/', '', $text);
+    $first = strtok($text, "\n") ?: '';
+    $sep = substr_count($first, ';') >= substr_count($first, ',') ? ';' : ',';
+    $f = fopen('php://temp', 'r+'); fwrite($f, $text); rewind($f);
+    $alias = ['name' => 'name', 'urun' => 'name', 'urun adi' => 'name', 'ad' => 'name', 'barcode' => 'barcode', 'barkod' => 'barcode',
+        'category' => 'category', 'kategori' => 'category', 'price' => 'price', 'fiyat' => 'price', 'cost' => 'cost', 'maliyet' => 'cost',
+        'stock' => 'stock', 'stok' => 'stock', 'low stock' => 'low_stock', 'low_stock' => 'low_stock', 'kritik stok' => 'low_stock'];
+    $head = array_map(fn($c) => $alias[fold(trim((string)$c))] ?? null, fgetcsv($f, null, $sep, '"', '') ?: []);
+    if (!in_array('name', $head, true)) throw new UserError('err_csv_head');
+    return tx(function () use ($f, $sep, $head, $branch, $user) {
+        $new = $upd = 0; $line = 1;
+        while (($r = fgetcsv($f, null, $sep, '"', '')) !== false) {
+            $line++;
+            if ($r === [null] || trim(implode('', $r)) === '') continue;
+            $d = [];
+            foreach ($head as $i => $k) if ($k) $d[$k] = preg_replace("/^'(?=[=+\-@])/", '', trim((string)($r[$i] ?? '')));
+            try {
+                $old = ($d['barcode'] ?? '') !== '' ? row('SELECT * FROM products WHERE barcode=?', [$d['barcode']]) : null;
+                if ($old) foreach (['category', 'low_stock'] as $k) $d[$k] ??= $old[$k];
+                if ($old) foreach (['price', 'cost'] as $k) $d[$k] ??= intdiv($old[$k], 100) . '.' . str_pad((string)($old[$k] % 100), 2, '0', STR_PAD_LEFT);
+                $id = save_product($old ? (int)$old['id'] : null, $d);
+                $old ? $upd++ : $new++;
+                if (($d['stock'] ?? '') !== '') {
+                    $have = (int)(val('SELECT qty FROM stock WHERE product_id=? AND branch_id=?', [$id, $branch]) ?? 0);
+                    move_stock($id, $branch, parse_qty($d['stock'], 0) - $have, 'import', $user);
+                }
+            } catch (UserError $e) { throw new UserError('err_csv_line', ['line' => $line, 'msg' => t($e->key, $e->params)]); }
+        }
+        return [$new, $upd];
+    });
+}

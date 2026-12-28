@@ -1,0 +1,58 @@
+<?php
+// Run with: php tests/run.php
+declare(strict_types=1);
+require __DIR__ . '/../src/core.php'; require __DIR__ . '/../src/stock.php';
+$n = 0; $bad = 0;
+function ok(bool $c, string $m): void { global $n, $bad; $n++; if (!$c) { $bad++; echo "FAIL  $m\n"; } }
+function fails(string $key, callable $f): void { try { $f(); ok(false, "expected $key"); } catch (UserError $e) { ok($e->key === $key, "expected $key, got $e->key"); } }
+function stock(int $p, int $b): int { return (int)val('SELECT qty FROM stock WHERE product_id=? AND branch_id=?', [$p, $b]); }
+function tok(): string { return bin2hex(random_bytes(16)); }
+if (($argv[1] ?? '') === 'sell') { // helper process for the race test
+    db($argv[2]); try { make_sale(tok(), 1, 1, [[1, 1]], 0, 0); echo 'S'; } catch (UserError) { echo 'N'; } exit;
+}
+db(':memory:');
+q("INSERT INTO branches(name) VALUES('A'),('B')"); q("INSERT INTO users(username,password,role) VALUES('u','x','admin')");
+
+lang('tr'); foreach (['1.234,50' => 123450, '1.500' => 150000, '149,9' => 14990, '12.50' => 1250, '₺ 7' => 700, '' => 0] as $s => $v) ok(parse_money((string)$s) === $v, "tr money $s");
+ok(money(123450) === '1.234,50 ₺', 'tr format');
+lang('en'); foreach (['1,234.50' => 123450, '12.5' => 1250, '0.07' => 7] as $s => $v) ok(parse_money((string)$s) === $v, "en money $s");
+foreach (['-5', 'abc', '1.234.5', '1e5'] as $s) fails('err_money', fn() => parse_money($s));
+ok(fold('ISPARTA İĞDE Çığ') === fold('ısparta iğde ÇIĞ'), 'Turkish case folding');
+
+$p = save_product(null, ['name' => 'Kupa', 'barcode' => '869', 'price' => '100', 'cost' => '40', 'low_stock' => '2']);
+$r = save_product(null, ['name' => 'Rozet', 'price' => '33.33']);
+fails('err_barcode_taken', fn() => save_product(null, ['name' => 'X', 'barcode' => '869']));
+fails('err_name', fn() => save_product(null, ['name' => ' ']));
+count_stock($p, 1, 10, 1); count_stock($r, 1, 3, 1); ok(stock($p, 1) === 10, 'count');
+
+$t = tok(); $s = make_sale($t, 1, 1, [[$p, 2], [$r, 1], [$p, 1]], 1000, 5000); $x = row('SELECT * FROM sales WHERE id=?', [$s]);
+ok($x['subtotal'] === 33333 && $x['total'] === 32333 && $x['card'] === 5000 && $x['cash'] === 27333, 'sale totals');
+ok(stock($p, 1) === 7 && stock($r, 1) === 2, 'stock after sale');
+ok(make_sale($t, 1, 1, [[$p, 2]], 0, 0) === $s && stock($p, 1) === 7, 'same token sells once');
+fails('err_stock', fn() => make_sale(tok(), 1, 1, [[$r, 1], [$p, 8]], 0, 0));
+ok(stock($r, 1) === 2 && (int)val('SELECT COUNT(*) FROM sales') === 1, 'failed sale leaves nothing behind');
+fails('err_qty', fn() => make_sale(tok(), 1, 1, [[$p, -1]], 0, 0)); fails('err_discount', fn() => make_sale(tok(), 1, 1, [[$p, 1]], 10001, 0));
+fails('err_card', fn() => make_sale(tok(), 1, 1, [[$p, 1]], 0, 10001)); fails('err_cart_empty', fn() => make_sale(tok(), 1, 1, [], 0, 0));
+$d = date('Y-m-d'); $rep = report($d, $d, null)['sum']; ok($rep['total'] === 32333 && $rep['cost'] === 12000, 'report'); ok(report($d, $d, 2)['sum']['n'] === 0, 'report by branch');
+void_sale($s, 1); ok(stock($p, 1) === 10 && report($d, $d, null)['sum']['total'] === 0, 'void'); fails('err_voided', fn() => void_sale($s, 1));
+
+$t = request_transfer($p, 1, 2, 4, 1); ok(stock($p, 1) === 10, 'request moves nothing'); decide_transfer($t, true, 1); ok(stock($p, 1) === 6 && stock($p, 2) === 4, 'transfer'); fails('err_decided', fn() => decide_transfer($t, true, 1));
+$t = request_transfer($p, 1, 2, 99, 1); fails('err_stock', fn() => decide_transfer($t, true, 1)); ok(val('SELECT status FROM transfers WHERE id=?', [$t]) === 'pending', 'failed approval stays pending'); fails('err_same_branch', fn() => request_transfer($p, 1, 1, 1, 1));
+ok(!rows('SELECT 1 FROM stock s WHERE qty<>(SELECT COALESCE(SUM(delta),0) FROM movements m WHERE m.product_id=s.product_id AND m.branch_id=s.branch_id)'), 'history adds up to stock');
+
+$f = tempnam(sys_get_temp_dir(), 'r'); lang('tr');
+file_put_contents($f, "Ad;Barkod;Fiyat;Stok\nKupa Büyük;869;120,50;9\n\"Defter; çizgili\";111;25;5\n"); ok(import_products($f, 1, 1) === [1, 1], 'import counts');
+$k = row("SELECT * FROM products WHERE barcode='869'"); ok($k['price'] === 12050 && $k['cost'] === 4000 && $k['low_stock'] === 2 && stock($p, 1) === 9, 'import keeps missing columns');
+file_put_contents($f, "Ad;Fiyat\nYeni;10\nBozuk;abc\n"); fails('err_csv_line', fn() => import_products($f, 1, 1)); ok(!val("SELECT 1 FROM products WHERE name='Yeni'"), 'bad import saves nothing');
+file_put_contents($f, mb_convert_encoding("Ürün;Fiyat\nŞişe;10\n", 'ISO-8859-9', 'UTF-8')); import_products($f, 1, 1); ok((bool)val("SELECT 1 FROM products WHERE name='Şişe'"), 'old Excel encoding');
+ok(csv_safe('=1+1') === "'=1+1" && csv_safe('-5') === '-5', 'csv formulas'); unlink($f);
+$a = require ROOT . '/lang/tr.php'; $b = require ROOT . '/lang/en.php'; ok(!array_diff_key($a, $b) && !array_diff_key($b, $a), 'both languages have every text');
+preg_match_all("/\b(?:te?|UserError|flash)\('([a-z_]*[a-z])'/", implode('', array_map('file_get_contents', [...glob(ROOT . '/views/*.php'), ...glob(ROOT . '/src/*.php'), ROOT . '/public/index.php'])), $m);
+foreach (array_unique($m[1]) as $key) ok(isset($a[$key]), "missing text: $key");
+foreach ($a as $key => $s) { preg_match_all('/\{\w+\}/', $s, $x); preg_match_all('/\{\w+\}/', $b[$key], $y); sort($x[0]); sort($y[0]); ok($x[0] === $y[0], "placeholders differ: $key"); }
+
+// Twelve tills fight over the last five items.
+$f = tempnam(sys_get_temp_dir(), 'r'); db($f); q("INSERT INTO branches(name) VALUES('A')"); q("INSERT INTO users(username,password,role) VALUES('u','x','admin')"); count_stock(save_product(null, ['name' => 'Son', 'price' => '1']), 1, 5, 1);
+$h = []; for ($i = 0; $i < 12; $i++) $h[] = popen(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__FILE__) . ' sell ' . escapeshellarg($f), 'r');
+$out = ''; foreach ($h as $x) { $out .= stream_get_contents($x); pclose($x); } ok(substr_count($out, 'S') === 5 && substr_count($out, 'N') === 7 && stock(1, 1) === 0, "race: $out"); foreach (glob("$f*") as $x) unlink($x);
+echo $bad ? "$bad of $n checks failed\n" : "All $n checks passed\n"; exit($bad ? 1 : 0);

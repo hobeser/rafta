@@ -1,0 +1,9 @@
+<h1><?= te('transfers') ?></h1>
+<?php if (count($bl = branches()) > 1): ?><form class="card filters" method="post"><?= csrf_field() ?><input type="hidden" name="do" value="request">
+<label class="grow"><?= te('product') ?><input name="product" list="names" required autocomplete="off" placeholder="<?= te('product_ph') ?>"></label><datalist id="names"><?php foreach ($names as $x): ?><option value="<?= h($x['name']) ?>"><?php endforeach ?></datalist>
+<label><?= te('from') ?><select name="from"><?= options($bl, $bl[0]['id'] == branch() ? $bl[1]['id'] : $bl[0]['id']) ?></select></label><label><?= te('to') ?><select name="to"><?= options($bl, branch()) ?></select></label>
+<label class="small"><?= te('qty') ?><input name="qty" inputmode="numeric" required></label><button><?= te('request') ?></button></form><?php endif ?>
+<?php if (!$list): ?><p class="empty"><?= te('no_transfers') ?></p><?php else: ?>
+<div class="scroll"><table><tr><th><?= te('product') ?></th><th class="num"><?= te('qty') ?></th><th><?= te('from') ?></th><th><?= te('to') ?></th><th><?= te('user') ?></th><th><?= te('status') ?></th></tr>
+<?php foreach ($list as $x): ?><tr><td><?= h($x['name']) ?><small><?= h(substr($x['created_at'], 0, 16)) ?></small></td><td class="num"><?= (int)$x['qty'] ?></td><td><?= h($x['fb']) ?><?php if ($x['status'] === 'pending'): ?><small class="<?= $x['have'] < $x['qty'] ? 'bad' : '' ?>"><?= te('in_stock', ['qty' => $x['have']]) ?></small><?php endif ?></td><td><?= h($x['tb']) ?></td><td><?= h($x['username']) ?></td>
+<td><?php if ($x['status'] === 'pending' && is_admin()): ?><form method="post" class="row"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$x['id'] ?>"><button name="do" value="approve"><?= te('approve') ?></button><button class="alt" name="do" value="reject"><?= te('reject') ?></button></form><?php else: ?><?= te($x['status']) ?><?php endif ?></td></tr><?php endforeach ?></table></div><?php endif ?>
