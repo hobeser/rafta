@@ -2,6 +2,8 @@
 
 Free stock and till software for small shops with one or more branches. Turkish and English. [Türkçe anlatım](README.tr.md)
 
+[![tests](https://github.com/hobeser/rafta/actions/workflows/tests.yml/badge.svg)](https://github.com/hobeser/rafta/actions/workflows/tests.yml)
+
 ![Till](docs/till-en.png)
 
 - Products with barcode, category, price, cost and a low-stock level
@@ -16,8 +18,12 @@ Free stock and till software for small shops with one or more branches. Turkish 
 You need PHP 8.1 or newer with the `pdo_sqlite` and `mbstring` extensions. There is nothing else to install.
 
 ```
+git clone https://github.com/hobeser/rafta.git
+cd rafta
 php -S 127.0.0.1:8000 -t public
 ```
+
+No git? [Download the ZIP](https://github.com/hobeser/rafta/archive/refs/heads/main.zip), unpack it and run the last command inside the folder.
 
 Open http://127.0.0.1:8000, create your store, then import `examples/products.csv` from the Products page.
 
@@ -40,5 +46,7 @@ On Apache hosting where you cannot change the web root, the included `.htaccess`
 ## Development
 
 `php tests/run.php` checks the business rules. To add a language, copy `lang/en.php` and add it to `LANGS` in `src/core.php`. Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+
+Changes in each version are in [CHANGELOG.md](CHANGELOG.md).
 
 MIT licence. The bundled Archivo font is under the SIL Open Font License (`public/assets/fonts/OFL.txt`).

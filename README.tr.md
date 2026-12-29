@@ -2,6 +2,8 @@
 
 Tek veya çok şubeli küçük mağazalar için ücretsiz stok ve satış programı. Türkçe ve İngilizce. [English](README.md)
 
+[![tests](https://github.com/hobeser/rafta/actions/workflows/tests.yml/badge.svg)](https://github.com/hobeser/rafta/actions/workflows/tests.yml)
+
 ![Satış ekranı](docs/till-tr.png)
 
 - Barkod, kategori, fiyat, maliyet ve kritik stok bilgisiyle ürünler
@@ -16,8 +18,12 @@ Tek veya çok şubeli küçük mağazalar için ücretsiz stok ve satış progra
 `pdo_sqlite` ve `mbstring` eklentileri açık PHP 8.1 veya üstü gerekir. Başka kurulum yok.
 
 ```
+git clone https://github.com/hobeser/rafta.git
+cd rafta
 php -S 127.0.0.1:8000 -t public
 ```
+
+Git yoksa [ZIP olarak indir](https://github.com/hobeser/rafta/archive/refs/heads/main.zip), aç ve son komutu klasörün içinde çalıştır.
 
 http://127.0.0.1:8000 adresini aç, mağazanı oluştur, sonra Ürünler sayfasından `examples/urunler.csv` dosyasını yükle.
 
@@ -40,5 +46,7 @@ Kök klasörü değiştiremediğin Apache hostinglerde, paketteki `.htaccess` do
 ## Geliştirme
 
 `php tests/run.php` iş kurallarını denetler. Dil eklemek için `lang/en.php` dosyasını kopyala, `src/core.php` içindeki `LANGS` listesine ekle. Katkılar memnuniyetle karşılanır: [CONTRIBUTING.md](CONTRIBUTING.md) ve [SECURITY.md](SECURITY.md).
+
+Sürümlerdeki değişiklikler [CHANGELOG.md](CHANGELOG.md) dosyasında.
 
 MIT lisansı. Paketteki Archivo yazı tipi SIL Open Font License ile gelir (`public/assets/fonts/OFL.txt`).
