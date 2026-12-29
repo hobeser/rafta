@@ -17,8 +17,7 @@ function start_web(): void {
         $_SESSION['lang'] = $_GET['lang'];
         setcookie('lang', $_GET['lang'], ['expires' => time() + 31536000, 'path' => '/', 'samesite' => 'Lax', 'secure' => $https, 'httponly' => true]);
     }
-    $browser = str_starts_with(strtolower($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? ''), 'tr') ? 'tr' : 'en';
-    lang((string)($_SESSION['lang'] ?? $_COOKIE['lang'] ?? setting('lang', $browser)));
+    lang((string)($_SESSION['lang'] ?? $_COOKIE['lang'] ?? setting('lang', browser_lang($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? ''))));
 }
 function csrf(): string { return $_SESSION['csrf'] ??= bin2hex(random_bytes(32)); }
 function csrf_field(): string { return '<input type="hidden" name="csrf" value="' . csrf() . '">'; }

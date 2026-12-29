@@ -24,7 +24,7 @@ Issues and pull requests are welcome in English or Turkish.
 - Keep money in whole minor units (kuruş, cents). No floats.
 - Prices, totals and permissions are decided on the server.
 - Escape output with `h()` or `te()`, and pass values to SQL as parameters.
-- Every text goes into both `lang/tr.php` and `lang/en.php`.
+- Every text goes into every file in `lang/`. If you don't speak a language, use the English text there and say so in the pull request.
 - No build step and no runtime dependencies.
 
 ## Good places to start
@@ -42,4 +42,4 @@ Türkçe veya İngilizce bildirim ve katkı gönderebilirsin.
 3. Değişikliğini yap. Stok, para veya yetkiyle ilgiliyse `tests/run.php` dosyasına bir denetim ekle.
 4. `php tests/run.php` çalıştır, sonra neyi neden değiştirdiğini anlatan bir pull request aç.
 
-Uyman gereken kurallar yukarıdaki "House rules" bölümünde. En önemlileri: stok yalnızca `move_stock()` ile değişir, para kuruş olarak tutulur, her metin iki dile de eklenir.
+Uyman gereken kurallar yukarıdaki "House rules" bölümünde. En önemlileri: stok yalnızca `move_stock()` ile değişir, para kuruş olarak tutulur, her metin `lang/` klasöründeki bütün dosyalara eklenir. Bilmediğin dile İngilizcesini yaz ve bunu pull request'te belirt.

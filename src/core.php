@@ -39,11 +39,21 @@ function setting(string $k, string $default = ''): string { return (string)(val(
 function set_setting(string $k, string $v): void { q('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', [$k, $v]); }
 function now(): string { return date('Y-m-d H:i:s'); }
 
-const LANGS = ['tr' => 'Türkçe', 'en' => 'English'];
+const LANGS = ['tr' => 'Türkçe', 'en' => 'English', 'de' => 'Deutsch', 'es' => 'Español', 'fr' => 'Français'];
+/** Thousands separator and decimal mark of each language. With a decimal comma the currency sign goes last. */
+const NUMBERS = ['tr' => ['.', ','], 'en' => [',', '.'], 'de' => ['.', ','], 'es' => ['.', ','], 'fr' => ["\u{202F}", ',']];
 function lang(?string $set = null): string {
     static $l = 'en';
     if ($set !== null && isset(LANGS[$set])) $l = $set;
     return $l;
+}
+/** First language in the browser's list that Rafta speaks. */
+function browser_lang(string $accept): string {
+    foreach (explode(',', strtolower($accept)) as $x) {
+        $code = preg_split('/[-;]/', trim($x))[0];
+        if (isset(LANGS[$code])) return $code;
+    }
+    return 'en';
 }
 function t(string $key, array $p = []): string {
     static $all = [];
@@ -63,14 +73,14 @@ function fold(string $s): string {
 
 /** Money is stored as whole minor units (kuruş, cents); floats never touch it. */
 function parse_money(string $s): int {
-    $s = preg_replace('/[\s\x{00A0}₺$€£]/u', '', trim($s));
+    $s = preg_replace('/[\s\x{00A0}\x{202F}₺$€£]/u', '', trim($s));
     if ($s === '') return 0;
     $c = strrpos($s, ','); $d = strrpos($s, '.');
     if ($c !== false && $d !== false) {
         $s = $c > $d ? str_replace(',', '.', str_replace('.', '', $s)) : str_replace(',', '', $s);
     } elseif ($c !== false) {
         $s = str_replace(',', '.', $s);
-    } elseif (preg_match('/^\d{1,3}(\.\d{3})+$/', $s) && lang() === 'tr') {
+    } elseif (preg_match('/^\d{1,3}(\.\d{3})+$/', $s) && NUMBERS[lang()][0] === '.') {
         $s = str_replace('.', '', $s);
     }
     if (!preg_match('/^(\d{1,9})(?:\.(\d{1,2}))?$/', $s, $m)) throw new UserError('err_money');
@@ -78,12 +88,12 @@ function parse_money(string $s): int {
 }
 const CURRENCIES = ['TRY' => '₺', 'EUR' => '€', 'USD' => '$', 'GBP' => '£'];
 function money_plain(int $v): string {
-    $n = number_format(intdiv(abs($v), 100), 0, '', lang() === 'tr' ? '.' : ',');
-    return ($v < 0 ? '-' : '') . $n . (lang() === 'tr' ? ',' : '.') . str_pad((string)(abs($v) % 100), 2, '0', STR_PAD_LEFT);
+    [$group, $dec] = NUMBERS[lang()];
+    return ($v < 0 ? '-' : '') . number_format(intdiv(abs($v), 100), 0, '', $group) . $dec . str_pad((string)(abs($v) % 100), 2, '0', STR_PAD_LEFT);
 }
 function money(int $v): string {
     $sym = CURRENCIES[setting('currency', 'TRY')] ?? '';
-    return lang() === 'tr' ? money_plain($v) . ' ' . $sym : ($v < 0 ? '-' : '') . $sym . money_plain(abs($v));
+    return NUMBERS[lang()][1] === ',' ? money_plain($v) . ' ' . $sym : ($v < 0 ? '-' : '') . $sym . money_plain(abs($v));
 }
 function parse_qty(mixed $s, int $min = 1): int {
     $v = filter_var(is_string($s) ? trim($s) : $s, FILTER_VALIDATE_INT, ['options' => ['min_range' => $min, 'max_range' => 1000000]]);

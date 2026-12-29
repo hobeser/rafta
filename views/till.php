@@ -1,6 +1,6 @@
 <div class="head"><h1><?= te('till') ?></h1><form><input type="hidden" name="p" value="till">
 <?php if (is_admin()): ?><label class="inline"><?= te('branch') ?><select name="branch" data-autosubmit><?= options(branches(), $b) ?></select></label><?php else: ?><strong><?= h(val('SELECT name FROM branches WHERE id=?', [$b])) ?></strong><?php endif ?></form></div>
-<div id="till" class="cols" data-lang="<?= lang() ?>" data-branch="<?= $b ?>" data-cur="<?= h(CURRENCIES[setting('currency', 'TRY')]) ?>" data-text="<?= h(json_encode(array_map('t', ['no_stock' => 'no_stock', 'not_found' => 'not_found', 'offline' => 'offline', 'in_stock' => 'in_stock', 'less' => 'less', 'more' => 'more']), JSON_UNESCAPED_UNICODE)) ?>">
+<div id="till" class="cols" data-group="<?= NUMBERS[lang()][0] ?>" data-dec="<?= NUMBERS[lang()][1] ?>" data-branch="<?= $b ?>" data-cur="<?= h(CURRENCIES[setting('currency', 'TRY')]) ?>" data-text="<?= h(json_encode(array_map('t', ['no_stock' => 'no_stock', 'not_found' => 'not_found', 'offline' => 'offline', 'in_stock' => 'in_stock', 'less' => 'less', 'more' => 'more']), JSON_UNESCAPED_UNICODE)) ?>">
 <section><label><?= te('search') ?><input id="search" type="search" autocomplete="off" placeholder="<?= te('till_ph') ?>" enterkeyhint="search"></label>
 <p id="msg" class="bad" role="status"></p><div id="found"></div>
 <h2><?= te('cart') ?></h2><p id="empty" class="empty"><?= te('cart_empty') ?></p><ul id="cart"></ul></section>

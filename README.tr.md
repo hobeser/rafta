@@ -1,6 +1,6 @@
 # Rafta
 
-Tek veya çok şubeli küçük mağazalar için ücretsiz stok ve satış programı. Türkçe ve İngilizce. [English](README.md)
+Tek veya çok şubeli küçük mağazalar için ücretsiz stok ve satış programı. Türkçe, İngilizce, Almanca, İspanyolca ve Fransızca. [English](README.md)
 
 [![tests](https://github.com/hobeser/rafta/actions/workflows/tests.yml/badge.svg)](https://github.com/hobeser/rafta/actions/workflows/tests.yml)
 
@@ -11,6 +11,7 @@ Tek veya çok şubeli küçük mağazalar için ücretsiz stok ve satış progra
 - Barkod okuyucuyla çalışan satış ekranı; nakit, kart veya bölünmüş ödeme; indirim; iptal
 - Şubeler arasında yönetici onaylı transfer
 - Günlük ve tarih aralıklı raporlar, CSV yükleme ve indirme
+- Türkçe, İngilizce, Almanca, İspanyolca ve Fransızca; her dilin kendi sayı biçimiyle
 - Yönetici ve personel hesapları. Personel yalnızca kendi şubesinin satışlarını görür, maliyeti görmez
 
 ## Dene
@@ -45,7 +46,7 @@ Kök klasörü değiştiremediğin Apache hostinglerde, paketteki `.htaccess` do
 
 ## Geliştirme
 
-`php tests/run.php` iş kurallarını denetler. Dil eklemek için `lang/en.php` dosyasını kopyala, `src/core.php` içindeki `LANGS` listesine ekle. Katkılar memnuniyetle karşılanır: [CONTRIBUTING.md](CONTRIBUTING.md) ve [SECURITY.md](SECURITY.md).
+`php tests/run.php` iş kurallarını denetler. Dil eklemek için `lang/en.php` dosyasını kopyalayıp çevir, `src/core.php` içindeki `LANGS` ve `NUMBERS` listelerine ekle. Eksik kalan metni testler yakalar. Çeviri düzeltmeleri de beklenir. Katkılar memnuniyetle karşılanır: [CONTRIBUTING.md](CONTRIBUTING.md) ve [SECURITY.md](SECURITY.md).
 
 Sürümlerdeki değişiklikler [CHANGELOG.md](CHANGELOG.md) dosyasında.
 

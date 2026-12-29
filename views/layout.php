@@ -14,7 +14,8 @@
     <a href="<?= h(url($x)) ?>"<?= $cur === $x ? ' aria-current="page"' : '' ?>><?= te($x) ?></a>
     <?php endforeach ?></nav><?php endif ?>
   <div class="who">
-    <?php foreach (LANGS as $k => $n) if ($k !== lang()): ?><a href="index.php?<?= h(http_build_query($q + ['lang' => $k])) ?>" lang="<?= $k ?>"><?= $n ?></a><?php endif ?>
+    <details class="lang"><summary aria-label="<?= te('language') ?>: <?= LANGS[lang()] ?>"><?= LANGS[lang()] ?></summary><div>
+      <?php foreach (LANGS as $k => $n): ?><a href="index.php?<?= h(http_build_query($q + ['lang' => $k])) ?>" lang="<?= $k ?>" hreflang="<?= $k ?>"<?= $k === lang() ? ' aria-current="true"' : '' ?>><?= $n ?></a><?php endforeach ?></div></details>
     <?php if ($u): ?><form method="post" action="<?= h(url('logout')) ?>"><?= csrf_field() ?><button class="link"><?= te('logout') ?> (<?= h($u['username']) ?>)</button></form><?php endif ?>
   </div>
 </header>

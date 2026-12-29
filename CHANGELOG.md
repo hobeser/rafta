@@ -1,5 +1,19 @@
 # Changelog / Sürüm notları
 
+## Unreleased
+
+- German, Spanish and French, with the number format of each language
+- Rafta opens in the first language of your browser that it speaks
+- The language list is now a menu
+- CSV import understands the headings of every language. Files exported from Rafta in English or Turkish had headings that the import did not recognise.
+
+### Türkçe
+
+- Almanca, İspanyolca ve Fransızca; her dilin kendi sayı biçimiyle
+- Rafta, tarayıcının dil sırasında tanıdığı ilk dille açılır
+- Dil listesi artık bir menü
+- CSV yükleme her dilin başlıklarını tanır. Rafta'dan Türkçe veya İngilizce indirilen dosyalarda yüklemenin tanımadığı başlıklar vardı.
+
 ## 0.1.0
 
 First public version.

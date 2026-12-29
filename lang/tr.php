@@ -138,6 +138,7 @@ return [
     'staff_hint' => 'Personel yalnızca kendi şubesinde satış yapar, ürün ve ayar değiştiremez.',
     'active' => 'Açık',
     'menu' => 'Menü',
+    'language' => 'Dil',
     'error' => 'Bir sorun var',
     'back_home' => 'Özete dön',
     'err_form' => 'Form geçersiz veya süresi dolmuş. Sayfayı yenileyip tekrar dene.',

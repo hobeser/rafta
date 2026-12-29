@@ -17,6 +17,10 @@ lang('tr'); foreach (['1.234,50' => 123450, '1.500' => 150000, '149,9' => 14990,
 ok(money(123450) === '1.234,50 ₺', 'tr format');
 lang('en'); foreach (['1,234.50' => 123450, '12.5' => 1250, '0.07' => 7] as $s => $v) ok(parse_money((string)$s) === $v, "en money $s");
 foreach (['-5', 'abc', '1.234.5', '1e5'] as $s) fails('err_money', fn() => parse_money($s));
+foreach (['de' => '1.234,50 ₺', 'es' => '1.234,50 ₺', 'fr' => "1\u{202F}234,50 ₺"] as $l => $s) { lang($l); ok(money(123450) === $s && parse_money($s) === 123450, "$l money"); }
+lang('de'); ok(parse_money('1.500') === 150000, 'de thousands'); lang('fr'); fails('err_money', fn() => parse_money('1.500')); lang('en');
+foreach (['tr-TR,tr;q=0.9,en;q=0.8' => 'tr', 'de-AT' => 'de', 'pt-BR,es;q=0.8' => 'es', 'fr' => 'fr', 'ja' => 'en', '' => 'en'] as $s => $l) ok(browser_lang((string)$s) === $l, "browser language $s");
+ok(array_keys(NUMBERS) === array_keys(LANGS), 'every language has a number format');
 ok(fold('ISPARTA İĞDE Çığ') === fold('ısparta iğde ÇIĞ'), 'Turkish case folding');
 
 $p = save_product(null, ['name' => 'Kupa', 'barcode' => '869', 'price' => '100', 'cost' => '40', 'low_stock' => '2']);
@@ -45,11 +49,21 @@ file_put_contents($f, "Ad;Barkod;Fiyat;Stok\nKupa Büyük;869;120,50;9\n\"Defter
 $k = row("SELECT * FROM products WHERE barcode='869'"); ok($k['price'] === 12050 && $k['cost'] === 4000 && $k['low_stock'] === 2 && stock($p, 1) === 9, 'import keeps missing columns');
 file_put_contents($f, "Ad;Fiyat\nYeni;10\nBozuk;abc\n"); fails('err_csv_line', fn() => import_products($f, 1, 1)); ok(!val("SELECT 1 FROM products WHERE name='Yeni'"), 'bad import saves nothing');
 file_put_contents($f, mb_convert_encoding("Ürün;Fiyat\nŞişe;10\n", 'ISO-8859-9', 'UTF-8')); import_products($f, 1, 1); ok((bool)val("SELECT 1 FROM products WHERE name='Şişe'"), 'old Excel encoding');
-ok(csv_safe('=1+1') === "'=1+1" && csv_safe('-5') === '-5', 'csv formulas'); unlink($f);
-$a = require ROOT . '/lang/tr.php'; $b = require ROOT . '/lang/en.php'; ok(!array_diff_key($a, $b) && !array_diff_key($b, $a), 'both languages have every text');
+ok(csv_safe('=1+1') === "'=1+1" && csv_safe('-5') === '-5', 'csv formulas');
+$a = require ROOT . '/lang/en.php';
 preg_match_all("/\b(?:te?|UserError|flash)\('([a-z_]*[a-z])'/", implode('', array_map('file_get_contents', [...glob(ROOT . '/views/*.php'), ...glob(ROOT . '/src/*.php'), ROOT . '/public/index.php'])), $m);
 foreach (array_unique($m[1]) as $key) ok(isset($a[$key]), "missing text: $key");
-foreach ($a as $key => $s) { preg_match_all('/\{\w+\}/', $s, $x); preg_match_all('/\{\w+\}/', $b[$key], $y); sort($x[0]); sort($y[0]); ok($x[0] === $y[0], "placeholders differ: $key"); }
+foreach (array_keys(LANGS) as $l) {
+    $b = require ROOT . "/lang/$l.php"; ok(!array_diff_key($a, $b) && !array_diff_key($b, $a), "$l has every text");
+    foreach ($a as $key => $s) { preg_match_all('/\{\w+\}/', $s, $x); preg_match_all('/\{\w+\}/', $b[$key] ?? '', $y); sort($x[0]); sort($y[0]); ok($x[0] === $y[0], "$l placeholders differ: $key"); }
+    // The headings named in the import help, and the ones the export writes, must both be understood.
+    lang($l); preg_match('/: ([^.]+)\./u', $b['import_hint'], $m); $help = array_map('trim', explode(';', $m[1])); $out = array_map(fn($k) => $b[$k], ['name', 'barcode', 'category', 'price', 'cost', 'stock', 'low_stock']);
+    foreach ([$help, $out] as $i => $heads) {
+        file_put_contents($f, implode(';', $heads) . "\n$l$i;$l$i;C;1234" . NUMBERS[$l][1] . "50;2;7;3\n"); import_products($f, 1, 1);
+        $k = row('SELECT * FROM products WHERE barcode=?', ["$l$i"]); ok($k && [$k['name'], $k['category'], $k['price'], $k['cost'], $k['low_stock'], stock($k['id'], 1)] === ["$l$i", 'C', 123450, 200, 3, 7], "$l import headings $i");
+    }
+}
+unlink($f);
 
 // Twelve tills fight over the last five items.
 $f = tempnam(sys_get_temp_dir(), 'r'); db($f); q("INSERT INTO branches(name) VALUES('A')"); q("INSERT INTO users(username,password,role) VALUES('u','x','admin')"); count_stock(save_product(null, ['name' => 'Son', 'price' => '1']), 1, 5, 1);

@@ -9,17 +9,17 @@ document.querySelectorAll('[data-print]').forEach(x => x.addEventListener('click
 
 const till = document.getElementById('till');
 if (till) {
-  const $ = s => till.querySelector(s), T = JSON.parse(till.dataset.text), tr = till.dataset.lang === 'tr';
+  const $ = s => till.querySelector(s), T = JSON.parse(till.dataset.text), { group, dec, cur } = till.dataset;
   const search = $('#search'), found = $('#found'), body = $('#cart'), disc = $('#discount'), card = $('#card'), key = 'cart' + till.dataset.branch;
   let cart = [], timer, seq = 0, pay = 'cash';
-  const fmt = v => { const s = (Math.abs(v) / 100).toLocaleString(tr ? 'tr-TR' : 'en-US', { minimumFractionDigits: 2 }); return tr ? s + ' ' + till.dataset.cur : till.dataset.cur + s; };
-  const plain = v => { const s = Math.floor(v / 100) + '.' + String(v % 100).padStart(2, '0'); return tr ? s.replace('.', ',') : s; };
+  const plain = v => Math.floor(v / 100) + dec + String(v % 100).padStart(2, '0');
+  const fmt = v => { const s = plain(Math.abs(v)).replace(/\B(?=(\d{3})+(?!\d))/g, group); return dec === ',' ? s + ' ' + cur : cur + s; };
   const cents = s => { // same rules as parse_money() on the server
     s = s.replace(/[\s₺$€£]/g, ''); if (!s) return 0;
     const c = s.lastIndexOf(','), d = s.lastIndexOf('.');
     if (c >= 0 && d >= 0) s = c > d ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
     else if (c >= 0) s = s.replace(',', '.');
-    else if (tr && /^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+    else if (group === '.' && /^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
     const m = /^(\d{1,9})(?:\.(\d{1,2}))?$/.exec(s); return m ? +m[1] * 100 + +(m[2] || '0').padEnd(2, '0') : NaN;
   };
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };

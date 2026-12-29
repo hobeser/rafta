@@ -138,6 +138,7 @@ return [
     'staff_hint' => 'Staff sell only in their own branch and cannot change products or settings.',
     'active' => 'Active',
     'menu' => 'Menu',
+    'language' => 'Language',
     'error' => 'Something is not right',
     'back_home' => 'Back to overview',
     'err_form' => 'The form is invalid or has expired. Reload the page and try again.',

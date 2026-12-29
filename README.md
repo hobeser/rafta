@@ -1,6 +1,6 @@
 # Rafta
 
-Free stock and till software for small shops with one or more branches. Turkish and English. [Türkçe anlatım](README.tr.md)
+Free stock and till software for small shops with one or more branches. In English, Turkish, German, Spanish and French. [Türkçe anlatım](README.tr.md)
 
 [![tests](https://github.com/hobeser/rafta/actions/workflows/tests.yml/badge.svg)](https://github.com/hobeser/rafta/actions/workflows/tests.yml)
 
@@ -11,6 +11,7 @@ Free stock and till software for small shops with one or more branches. Turkish 
 - Till that works with a barcode scanner; cash, card or split payment; discounts; voids
 - Transfers between branches, approved by an admin
 - Daily and date-range reports, CSV import and export
+- English, Turkish, German, Spanish and French, each with its own number format
 - Admin and staff accounts. Staff see only their own branch's sales and never see costs
 
 ## Try it
@@ -45,7 +46,7 @@ On Apache hosting where you cannot change the web root, the included `.htaccess`
 
 ## Development
 
-`php tests/run.php` checks the business rules. To add a language, copy `lang/en.php` and add it to `LANGS` in `src/core.php`. Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+`php tests/run.php` checks the business rules. To add a language, copy `lang/en.php`, translate it, and add it to `LANGS` and `NUMBERS` in `src/core.php`. The tests check that nothing is missing. Corrections to the translations are welcome too. Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 Changes in each version are in [CHANGELOG.md](CHANGELOG.md).
 

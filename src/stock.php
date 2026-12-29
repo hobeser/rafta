@@ -135,6 +135,11 @@ function import_products(string $file, int $branch, int $user): array {
     $alias = ['name' => 'name', 'urun' => 'name', 'urun adi' => 'name', 'ad' => 'name', 'barcode' => 'barcode', 'barkod' => 'barcode',
         'category' => 'category', 'kategori' => 'category', 'price' => 'price', 'fiyat' => 'price', 'cost' => 'cost', 'maliyet' => 'cost',
         'stock' => 'stock', 'stok' => 'stock', 'low stock' => 'low_stock', 'low_stock' => 'low_stock', 'kritik stok' => 'low_stock'];
+    // The headings of every language work too, so a file saved in one language can be read in another.
+    foreach (array_keys(LANGS) as $l) {
+        $texts = require ROOT . "/lang/$l.php";
+        foreach (['name', 'barcode', 'category', 'price', 'cost', 'stock', 'low_stock'] as $k) $alias[fold($texts[$k])] ??= $k;
+    }
     $head = array_map(fn($c) => $alias[fold(trim((string)$c))] ?? null, fgetcsv($f, null, $sep, '"', '') ?: []);
     if (!in_array('name', $head, true)) throw new UserError('err_csv_head');
     return tx(function () use ($f, $sep, $head, $branch, $user) {
