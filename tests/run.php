@@ -22,6 +22,7 @@ lang('de'); ok(parse_money('1.500') === 150000, 'de thousands'); lang('fr'); fai
 foreach (['tr-TR,tr;q=0.9,en;q=0.8' => 'tr', 'de-AT' => 'de', 'pt-BR,es;q=0.8' => 'es', 'fr' => 'fr', 'ja' => 'en', '' => 'en'] as $s => $l) ok(browser_lang((string)$s) === $l, "browser language $s");
 ok(array_keys(NUMBERS) === array_keys(LANGS), 'every language has a number format');
 ok(fold('ISPARTA İĞDE Çığ') === fold('ısparta iğde ÇIĞ'), 'Turkish case folding');
+foreach (['CAFÉ Crème' => 'cafe creme', 'Piñata' => 'pinata', 'GRÖẞE Straße' => 'grosse strasse', 'Œuf à la Noël' => 'oeuf a la noel', "Cafe\u{301}" => 'cafe', "I\u{307}ncir" => 'incir'] as $s => $v) ok(fold($s) === $v, "fold $s");
 
 $p = save_product(null, ['name' => 'Kupa', 'barcode' => '869', 'price' => '100', 'cost' => '40', 'low_stock' => '2']);
 $r = save_product(null, ['name' => 'Rozet', 'price' => '33.33']);
@@ -71,4 +72,9 @@ unlink($f);
 $f = tempnam(sys_get_temp_dir(), 'r'); db($f); q("INSERT INTO branches(name) VALUES('A')"); q("INSERT INTO users(username,password,role) VALUES('u','x','admin')"); count_stock(save_product(null, ['name' => 'Son', 'price' => '1']), 1, 5, 1);
 $h = []; for ($i = 0; $i < 12; $i++) $h[] = popen(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__FILE__) . ' sell ' . escapeshellarg($f), 'r');
 $out = ''; foreach ($h as $x) { $out .= stream_get_contents($x); pclose($x); } ok(substr_count($out, 'S') === 5 && substr_count($out, 'N') === 7 && stock(1, 1) === 0, "race: $out"); foreach (glob("$f*") as $x) unlink($x);
+
+// A shop from an older version gets its search names rebuilt when the database is opened.
+$f = tempnam(sys_get_temp_dir(), 'r'); db($f); $p = save_product(null, ['name' => 'Café', 'price' => '1']);
+q("UPDATE products SET name_search='café'"); q("DELETE FROM settings WHERE k='search_version'"); db($f);
+ok(val('SELECT name_search FROM products WHERE id=?', [$p]) === 'cafe' && setting('search_version') === SEARCH_VERSION, 'old search names are rebuilt'); foreach (glob("$f*") as $x) unlink($x);
 echo $bad ? "$bad of $n checks failed\n" : "All $n checks passed\n"; exit($bad ? 1 : 0);

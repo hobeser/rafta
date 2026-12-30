@@ -21,6 +21,7 @@ function db(?string $path = null): PDO {
     $pdo->exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;');
     $pdo->exec(file_get_contents(ROOT . '/schema.sql'));
     if ($path !== ':memory:') @chmod($path, 0600);
+    if (setting('search_version') !== SEARCH_VERSION) refresh_search();
     return $pdo;
 }
 function q(string $sql, array $args = []): PDOStatement { $s = db()->prepare($sql); $s->execute($args); return $s; }
@@ -65,10 +66,24 @@ function t(string $key, array $p = []): string {
 function h(mixed $s): string { return htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 function te(string $key, array $p = []): string { return h(t($key, $p)); }
 
-/** Lower-cases Turkish and English text alike, so "İNCİR", "incir" and "ıncır" all match. */
+/** Letters that search treats as plain ones. Raise SEARCH_VERSION after changing this list or fold(). */
+const PLAIN = ['ş' => 's', 'ğ' => 'g', 'ç' => 'c', 'ñ' => 'n', 'ß' => 'ss', 'œ' => 'oe', 'æ' => 'ae', 'ÿ' => 'y', 'ý' => 'y',
+    'à' => 'a', 'á' => 'a', 'â' => 'a', 'ã' => 'a', 'ä' => 'a', 'å' => 'a', 'è' => 'e', 'é' => 'e', 'ê' => 'e', 'ë' => 'e',
+    'ì' => 'i', 'í' => 'i', 'î' => 'i', 'ï' => 'i', 'ò' => 'o', 'ó' => 'o', 'ô' => 'o', 'õ' => 'o', 'ö' => 'o',
+    'ù' => 'u', 'ú' => 'u', 'û' => 'u', 'ü' => 'u'];
+const SEARCH_VERSION = '2';
+/** Lower-cases and drops accents, so "İNCİR", "incir" and "ıncır" all match, and "cafe" finds "Café". */
 function fold(string $s): string {
     $s = mb_strtolower(strtr($s, ['İ' => 'i', 'I' => 'i', 'ı' => 'i']), 'UTF-8');
-    return strtr($s, ['ş' => 's', 'ğ' => 'g', 'ç' => 'c', 'ö' => 'o', 'ü' => 'u', 'â' => 'a', 'î' => 'i', 'û' => 'u']);
+    return preg_replace('/[\x{0300}-\x{036F}]/u', '', strtr($s, PLAIN)); // some programs write é as e + a separate accent
+}
+/** Rebuilds the stored search names once, when an existing shop gets a new version of fold(). */
+function refresh_search(): void {
+    tx(function () {
+        if (setting('search_version') === SEARCH_VERSION) return;
+        foreach (rows('SELECT id,name FROM products') as $p) q('UPDATE products SET name_search=? WHERE id=?', [fold($p['name']), $p['id']]);
+        set_setting('search_version', SEARCH_VERSION);
+    });
 }
 
 /** Money is stored as whole minor units (kuruş, cents); floats never touch it. */

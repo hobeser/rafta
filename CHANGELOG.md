@@ -1,5 +1,13 @@
 # Changelog / Sürüm notları
 
+## Unreleased
+
+- Search ignores accents in every language: "cafe" finds "Café" and "pinata" finds "Piñata". Existing products are updated the first time Rafta opens.
+
+### Türkçe
+
+- Arama bütün dillerde aksanları yok sayar: "cafe" yazınca "Café" bulunur. Kayıtlı ürünler Rafta ilk açıldığında güncellenir.
+
 ## 0.2.0
 
 - Till: type the cash you received to see the change due

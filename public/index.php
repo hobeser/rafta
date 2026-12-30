@@ -137,7 +137,7 @@ try {
                 $from = (int)post('from'); $to = (int)post('to');
                 if (!is_admin() && $from !== branch() && $to !== branch()) throw new UserError('err_branch');
                 $code = trim(post('product'));
-                $pid = val('SELECT id FROM products WHERE active=1 AND barcode=?', [$code]) ?? val('SELECT id FROM products WHERE active=1 AND name_search=?', [fold($code)]) ?? throw new UserError('err_product');
+                $pid = val('SELECT id FROM products WHERE active=1 AND barcode=?', [$code]) ?? val('SELECT id FROM products WHERE active=1 AND name_search=? ORDER BY name=? DESC,id LIMIT 1', [fold($code), $code]) ?? throw new UserError('err_product');
                 request_transfer((int)$pid, $from, $to, parse_qty(post('qty')), uid()); flash('transfer_requested');
             } else { need_admin(); decide_transfer((int)post('id'), post('do') === 'approve', uid()); flash('saved'); }
             go('transfers');
