@@ -8,7 +8,7 @@ Tek veya çok şubeli küçük mağazalar için ücretsiz stok ve satış progra
 
 - Barkod, kategori, fiyat, maliyet ve kritik stok bilgisiyle ürünler
 - Her şube ve depo için ayrı stok, her değişikliğin kaydı
-- Barkod okuyucuyla çalışan satış ekranı; nakit, kart veya bölünmüş ödeme; indirim; iptal
+- Barkod okuyucuyla çalışan satış ekranı; nakit, kart veya bölünmüş ödeme; para üstü; indirim; iptal
 - Şubeler arasında yönetici onaylı transfer
 - Günlük ve tarih aralıklı raporlar, CSV yükleme ve indirme
 - Türkçe, İngilizce, Almanca, İspanyolca ve Fransızca; her dilin kendi sayı biçimiyle

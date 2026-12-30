@@ -154,7 +154,8 @@ try {
         $sales = "SELECT s.id,s.created_at,b.name branch,u.username,s.subtotal,s.discount,s.cash,s.card,s.total,s.voided_at FROM sales s JOIN branches b ON b.id=s.branch_id JOIN users u ON u.id=s.user_id WHERE $w ORDER BY s.id DESC";
         if (get('csv')) csv_out("sales-$from-$to.csv", array_map('t', ['no', 'date', 'branch', 'user', 'subtotal', 'discount', 'cash', 'card', 'total', 'voided']),
             array_map(function ($r) { foreach (['subtotal', 'discount', 'cash', 'card', 'total'] as $k) $r[$k] = money_plain($r[$k]); return $r; }, rows($sales, $a)));
-        render('reports', compact('from', 'to', 'b') + ['rep' => report($from, $to, $b), 'sales' => rows("$sales LIMIT 200", $a)]);
+        render('reports', compact('from', 'to', 'b') + ['rep' => report($from, $to, $b), 'sales' => rows("$sales LIMIT 200", $a),
+            'count' => (int)val("SELECT COUNT(*) FROM sales s WHERE $w", $a), 'ranges' => report_ranges(date('Y-m-d'))]);
 
     case 'settings':
         need_admin();

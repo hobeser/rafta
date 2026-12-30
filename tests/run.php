@@ -38,6 +38,8 @@ ok(stock($r, 1) === 2 && (int)val('SELECT COUNT(*) FROM sales') === 1, 'failed s
 fails('err_qty', fn() => make_sale(tok(), 1, 1, [[$p, -1]], 0, 0)); fails('err_discount', fn() => make_sale(tok(), 1, 1, [[$p, 1]], 10001, 0));
 fails('err_card', fn() => make_sale(tok(), 1, 1, [[$p, 1]], 0, 10001)); fails('err_cart_empty', fn() => make_sale(tok(), 1, 1, [], 0, 0));
 $d = date('Y-m-d'); $rep = report($d, $d, null)['sum']; ok($rep['total'] === 32333 && $rep['cost'] === 12000, 'report'); ok(report($d, $d, 2)['sum']['n'] === 0, 'report by branch');
+ok(report_ranges('2026-12-30') === ['today' => '2026-12-30', 'this_week' => '2026-12-28', 'this_month' => '2026-12-01'], 'report shortcuts');
+ok(report_ranges('2027-01-03')['this_week'] === '2026-12-28' && report_ranges('2027-01-04')['this_week'] === '2027-01-04', 'weeks run from Monday to Sunday');
 void_sale($s, 1); ok(stock($p, 1) === 10 && report($d, $d, null)['sum']['total'] === 0, 'void'); fails('err_voided', fn() => void_sale($s, 1));
 
 $t = request_transfer($p, 1, 2, 4, 1); ok(stock($p, 1) === 10, 'request moves nothing'); decide_transfer($t, true, 1); ok(stock($p, 1) === 6 && stock($p, 2) === 4, 'transfer'); fails('err_decided', fn() => decide_transfer($t, true, 1));

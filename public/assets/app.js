@@ -10,7 +10,7 @@ document.querySelectorAll('[data-print]').forEach(x => x.addEventListener('click
 const till = document.getElementById('till');
 if (till) {
   const $ = s => till.querySelector(s), T = JSON.parse(till.dataset.text), { group, dec, cur } = till.dataset;
-  const search = $('#search'), found = $('#found'), body = $('#cart'), disc = $('#discount'), card = $('#card'), key = 'cart' + till.dataset.branch;
+  const search = $('#search'), found = $('#found'), body = $('#cart'), disc = $('#discount'), card = $('#card'), given = $('#given'), key = 'cart' + till.dataset.branch;
   let cart = [], timer, seq = 0, pay = 'cash';
   const plain = v => Math.floor(v / 100) + dec + String(v % 100).padStart(2, '0');
   const fmt = v => { const s = plain(Math.abs(v)).replace(/\B(?=(\d{3})+(?!\d))/g, group); return dec === ',' ? s + ' ' + cur : cur + s; };
@@ -44,6 +44,11 @@ if (till) {
     $('#subtotal').textContent = fmt(sub); $('#total').textContent = Number.isFinite(total) && total >= 0 ? fmt(total) : '—';
     $('#split').hidden = pay !== 'split'; $('#cashpart').textContent = ok ? fmt(total - c) : '—';
     $('#finish').disabled = !ok;
+    // Change due is only a help for the cashier: it is never sent, and never blocks the sale.
+    const back = cents(given.value) - (total - c), line = $('#changeline');
+    $('#cashbox').hidden = pay === 'card'; line.hidden = !ok || !given.value.trim();
+    line.classList.toggle('bad', !(back >= 0)); line.firstChild.textContent = back < 0 ? T.cash_short : T.change_due;
+    line.lastChild.textContent = Number.isFinite(back) ? fmt(Math.abs(back)) : '—';
     $('[name=items]').value = JSON.stringify(cart.map(x => [x.id, x.n])); $('[name=card]').value = ok ? plain(c) : '0';
     try { sessionStorage.setItem(key, JSON.stringify(cart)); } catch {}
   }
@@ -60,7 +65,7 @@ if (till) {
   // Barcode scanners type fast and end with Enter; waiting avoids half-read codes.
   search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(find, 250); });
   search.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(timer); find(true); } });
-  [disc, card].forEach(x => x.addEventListener('input', draw));
+  [disc, card, given].forEach(x => x.addEventListener('input', draw));
   till.querySelectorAll('[name=pay]').forEach(r => r.addEventListener('change', () => { pay = r.value; draw(); if (pay === 'split') card.focus(); }));
   $('form').addEventListener('submit', () => { $('#finish').disabled = true; });
   try { cart = JSON.parse(sessionStorage.getItem(key)) || []; } catch {}

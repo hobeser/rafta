@@ -111,6 +111,10 @@ function sale_filter(string $from, string $to, ?int $branch): array {
     if ($branch) { $w .= ' AND s.branch_id=?'; $a[] = $branch; }
     return [$w, $a];
 }
+/** Shortcuts on the reports page: text key => first day. All of them end today, and weeks start on Monday. */
+function report_ranges(string $today): array {
+    return ['today' => $today, 'this_week' => date('Y-m-d', strtotime("$today monday this week")), 'this_month' => substr($today, 0, 8) . '01'];
+}
 function report(string $from, string $to, ?int $branch): array {
     [$w, $a] = sale_filter($from, $to, $branch); $w .= ' AND s.voided_at IS NULL';
     $sum = row("SELECT COUNT(*) n, COALESCE(SUM(total),0) total, COALESCE(SUM(cash),0) cash, COALESCE(SUM(card),0) card, COALESCE(SUM(discount),0) discount FROM sales s WHERE $w", $a);

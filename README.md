@@ -8,7 +8,7 @@ Free stock and till software for small shops with one or more branches. In Engli
 
 - Products with barcode, category, price, cost and a low-stock level
 - Separate stock for every branch or warehouse, with a full history of each change
-- Till that works with a barcode scanner; cash, card or split payment; discounts; voids
+- Till that works with a barcode scanner; cash, card or split payment; change due; discounts; voids
 - Transfers between branches, approved by an admin
 - Daily and date-range reports, CSV import and export
 - English, Turkish, German, Spanish and French, each with its own number format

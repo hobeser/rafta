@@ -1,7 +1,10 @@
 # Changelog / Sürüm notları
 
-## Unreleased
+## 0.2.0
 
+- Till: type the cash you received to see the change due
+- Reports: shortcuts for today, this week and this month
+- Reports: the page now says when it lists only the latest 200 sales
 - German, Spanish and French, with the number format of each language
 - Rafta opens in the first language of your browser that it speaks
 - The language list is now a menu
@@ -9,6 +12,9 @@
 
 ### Türkçe
 
+- Satış: alınan nakdi yazınca para üstü görünür
+- Raporlar: bugün, bu hafta ve bu ay kısayolları
+- Raporlar: yalnızca en yeni 200 satış listeleniyorsa sayfa bunu söyler
 - Almanca, İspanyolca ve Fransızca; her dilin kendi sayı biçimiyle
 - Rafta, tarayıcının dil sırasında tanıdığı ilk dille açılır
 - Dil listesi artık bir menü
