@@ -56,9 +56,9 @@ try {
             }
             go('products');
         }
-        $s = fold(trim(get('s'))); $cat = get('cat');
+        $s = trim(get('s')); $cat = get('cat');
         $w = 'p.active=1'; $a = [];
-        foreach (preg_split('/\s+/', $s, -1, PREG_SPLIT_NO_EMPTY) as $x) { $w .= ' AND (instr(p.name_search,?)>0 OR p.barcode=?)'; array_push($a, $x, $x); }
+        foreach (preg_split('/\s+/', $s, -1, PREG_SPLIT_NO_EMPTY) as $x) { $w .= ' AND (instr(p.name_search,?)>0 OR p.barcode=? COLLATE NOCASE)'; array_push($a, fold($x), $x); }
         if ($cat !== '') { $w .= ' AND p.category=?'; $a[] = $cat; }
         $bs = branches();
         if (get('csv')) {
