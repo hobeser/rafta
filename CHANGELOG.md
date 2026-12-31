@@ -1,6 +1,6 @@
 # Changelog / Sürüm notları
 
-## Unreleased
+## 0.3.0
 
 - Search ignores accents in every language: "cafe" finds "Café" and "pinata" finds "Piñata". Existing products are updated the first time Rafta opens.
 - Products: searching for a barcode with capital letters now finds the product
