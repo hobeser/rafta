@@ -43,6 +43,24 @@ ok(report_ranges('2026-12-30') === ['today' => '2026-12-30', 'this_week' => '202
 ok(report_ranges('2027-01-03')['this_week'] === '2026-12-28' && report_ranges('2027-01-04')['this_week'] === '2027-01-04', 'weeks run from Monday to Sunday');
 void_sale($s, 1); ok(stock($p, 1) === 10 && report($d, $d, null)['sum']['total'] === 0, 'void'); fails('err_voided', fn() => void_sale($s, 1));
 
+// Returns: the discount is shared out, and the parts always add up to what was paid.
+ok(share(100, 1, 3) === 33 && share(5, 0, 0) === 0 && share(90_000_000_000_000_000, 90_000_000_000_000_000, 90_000_000_000_000_000) === 90_000_000_000_000_000, 'share');
+$s = make_sale(tok(), 1, 1, [[$p, 3], [$r, 1]], 1000, 0); [$i, $j] = array_column(sale_lines($s), 'id'); $paid = 32333; $t = tok();
+ok(array_sum(array_column(sale_lines($s), 'net')) === $paid, 'line shares add up');
+fails('err_return', fn() => return_items(tok(), $s, 1, [$i => '4'], 'cash')); fails('err_return_empty', fn() => return_items(tok(), $s, 1, [$i => '0', $j => '0'], 'cash'));
+fails('err_qty', fn() => return_items(tok(), $s, 1, [$i => '-1'], 'cash')); fails('err_form', fn() => return_items(tok(), $s, 1, [999 => '1'], 'cash')); fails('err_form', fn() => return_items(tok(), $s, 1, [$i => '1'], 'gift'));
+fails('err_return', fn() => return_items(tok(), $s, 1, [$i => '1', $j => '2'], 'cash')); ok(stock($p, 1) === 7 && !val('SELECT 1 FROM returns'), 'failed return leaves nothing behind');
+$x = return_items($t, $s, 1, [$i => '1', $j => ''], 'card'); ok(return_items($t, $s, 1, [$i => '1'], 'card') === $x && stock($p, 1) === 8, 'same token returns once');
+$one = (int)val('SELECT total FROM returns WHERE id=?', [$x]); ok($one === 9699, "discounted refund, got $one");
+$rep = report($d, $d, null); $z = $rep['sum']; ok($z['total'] === $paid - $one && $z['card'] === -$one && $z['cash'] === $paid && $z['returned'] === $one && $z['cost'] === 8000 && $z['n'] === 1, 'report after a return');
+ok($rep['days'][0]['total'] === $z['total'] && $rep['top'][0]['qty'] === 2 && count($rep['returns']) === 1 && report($d, $d, 2)['sum']['returned'] === 0, 'return in days, best sellers and branches');
+q("UPDATE sales SET created_at='2020-01-01 10:00:00' WHERE id=?", [$s]);
+ok(report('2020-01-01', '2020-01-01', null)['sum']['total'] === $paid && report($d, $d, null)['sum']['total'] === -$one, 'a return counts on its own day');
+return_items(tok(), $s, 1, [$i => '2', $j => '1'], 'cash'); ok((int)val('SELECT SUM(total) FROM returns WHERE sale_id=?', [$s]) === $paid && stock($p, 1) === 10 && stock($r, 1) === 3, 'returning everything refunds exactly what was paid');
+fails('err_return', fn() => return_items(tok(), $s, 1, [$i => '1'], 'cash'));
+$s = make_sale(tok(), 1, 1, [[$p, 3]], 0, 0); return_items(tok(), $s, 1, [sale_lines($s)[0]['id'] => '1'], 'cash'); void_sale($s, 1);
+ok(stock($p, 1) === 10 && report($d, $d, null)['sum']['returned'] === $paid, 'voiding after a return restocks only the rest'); fails('err_voided', fn() => return_items(tok(), $s, 1, [1 => '1'], 'cash'));
+
 $t = request_transfer($p, 1, 2, 4, 1); ok(stock($p, 1) === 10, 'request moves nothing'); decide_transfer($t, true, 1); ok(stock($p, 1) === 6 && stock($p, 2) === 4, 'transfer'); fails('err_decided', fn() => decide_transfer($t, true, 1));
 $t = request_transfer($p, 1, 2, 99, 1); fails('err_stock', fn() => decide_transfer($t, true, 1)); ok(val('SELECT status FROM transfers WHERE id=?', [$t]) === 'pending', 'failed approval stays pending'); fails('err_same_branch', fn() => request_transfer($p, 1, 1, 1, 1));
 ok(!rows('SELECT 1 FROM stock s WHERE qty<>(SELECT COALESCE(SUM(delta),0) FROM movements m WHERE m.product_id=s.product_id AND m.branch_id=s.branch_id)'), 'history adds up to stock');

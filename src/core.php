@@ -101,6 +101,13 @@ function parse_money(string $s): int {
     if (!preg_match('/^(\d{1,9})(?:\.(\d{1,2}))?$/', $s, $m)) throw new UserError('err_money');
     return (int)$m[1] * 100 + (int)str_pad($m[2] ?? '0', 2, '0');
 }
+/** floor($v * $part / $whole) for 0 <= $part <= $whole, worked out bit by bit so large amounts cannot overflow. */
+function share(int $v, int $part, int $whole): int {
+    if ($whole === 0) return 0;
+    $q = $r = 0;
+    foreach (str_split(decbin($v)) as $bit) { $r = $r * 2 + (int)$bit * $part; $q = $q * 2 + intdiv($r, $whole); $r %= $whole; }
+    return $q;
+}
 const CURRENCIES = ['TRY' => '₺', 'EUR' => '€', 'USD' => '$', 'GBP' => '£'];
 function money_plain(int $v): string {
     [$group, $dec] = NUMBERS[lang()];

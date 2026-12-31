@@ -128,8 +128,14 @@ try {
     case 'sale':
         $s = row('SELECT s.*,b.name branch,u.username,v.username voider FROM sales s JOIN branches b ON b.id=s.branch_id JOIN users u ON u.id=s.user_id LEFT JOIN users v ON v.id=s.voided_by WHERE s.id=?', [(int)get('id')]);
         if (!$s || (!is_admin() && (int)$s['branch_id'] !== branch())) throw new UserError('err_not_found');
-        if ($isPost) { need_admin(); void_sale((int)$s['id'], uid()); flash('voided_ok'); go('sale', ['id' => $s['id']]); }
-        render('sale', ['s' => $s, 'items' => rows('SELECT * FROM sale_items WHERE sale_id=?', [$s['id']])]);
+        if ($isPost) {
+            need_admin();
+            if (post('do') === 'return') { return_items(post('token'), (int)$s['id'], uid(), (array)($_POST['qty'] ?? []), post('method')); flash('returned_ok'); }
+            else { void_sale((int)$s['id'], uid()); flash('voided_ok'); }
+            go('sale', ['id' => $s['id']]);
+        }
+        render('sale', ['s' => $s, 'items' => sale_lines((int)$s['id']), 'returns' => rows('SELECT * FROM returns WHERE sale_id=? ORDER BY id', [$s['id']]),
+            'back' => rows('SELECT x.*,i.name FROM return_items x JOIN sale_items i ON i.id=x.sale_item_id WHERE i.sale_id=? ORDER BY x.id', [$s['id']])]);
 
     case 'transfers':
         if ($isPost) {
@@ -151,9 +157,9 @@ try {
         $to = parse_date(get('to'), date('Y-m-d')); $from = parse_date(get('from'), date('Y-m-d', strtotime('-6 days')));
         if ($from > $to) [$from, $to] = [$to, $from];
         $b = list_branch(); [$w, $a] = sale_filter($from, $to, $b);
-        $sales = "SELECT s.id,s.created_at,b.name branch,u.username,s.subtotal,s.discount,s.cash,s.card,s.total,s.voided_at FROM sales s JOIN branches b ON b.id=s.branch_id JOIN users u ON u.id=s.user_id WHERE $w ORDER BY s.id DESC";
-        if (get('csv')) csv_out("sales-$from-$to.csv", array_map('t', ['no', 'date', 'branch', 'user', 'subtotal', 'discount', 'cash', 'card', 'total', 'voided']),
-            array_map(function ($r) { foreach (['subtotal', 'discount', 'cash', 'card', 'total'] as $k) $r[$k] = money_plain($r[$k]); return $r; }, rows($sales, $a)));
+        $sales = "SELECT s.id,s.created_at,b.name branch,u.username,s.subtotal,s.discount,s.cash,s.card,s.total,s.voided_at,(SELECT COALESCE(SUM(r.total),0) FROM returns r WHERE r.sale_id=s.id) returned FROM sales s JOIN branches b ON b.id=s.branch_id JOIN users u ON u.id=s.user_id WHERE $w ORDER BY s.id DESC";
+        if (get('csv')) csv_out("sales-$from-$to.csv", array_map('t', ['no', 'date', 'branch', 'user', 'subtotal', 'discount', 'cash', 'card', 'total', 'voided', 'returned']),
+            array_map(function ($r) { foreach (['subtotal', 'discount', 'cash', 'card', 'total', 'returned'] as $k) $r[$k] = money_plain($r[$k]); return $r; }, rows($sales, $a)));
         render('reports', compact('from', 'to', 'b') + ['rep' => report($from, $to, $b), 'sales' => rows("$sales LIMIT 200", $a),
             'count' => (int)val("SELECT COUNT(*) FROM sales s WHERE $w", $a), 'ranges' => report_ranges(date('Y-m-d'))]);
 

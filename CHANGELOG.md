@@ -4,11 +4,13 @@
 
 - Search ignores accents in every language: "cafe" finds "Café" and "pinata" finds "Piñata". Existing products are updated the first time Rafta opens.
 - Products: searching for a barcode with capital letters now finds the product
+- Admins can take back single items from a sale. The refund follows the discount, is paid in cash or by card, and counts in the reports on the day of the return. The sales CSV has a new last column for it.
 
 ### Türkçe
 
 - Arama bütün dillerde aksanları yok sayar: "cafe" yazınca "Café" bulunur. Kayıtlı ürünler Rafta ilk açıldığında güncellenir.
 - Ürünler: büyük harf içeren barkod aranınca ürün artık bulunur
+- Yönetici, satıştan tek ürün iade alabilir. İade tutarı indirime göre hesaplanır, nakit veya kartla ödenir ve raporlarda iadenin yapıldığı güne yazılır. Satış CSV dosyasının sonuna bunun için yeni bir sütun eklendi.
 
 ## 0.2.0
 

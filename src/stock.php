@@ -81,8 +81,52 @@ function void_sale(int $sale, int $user): void {
         $s = row('SELECT * FROM sales WHERE id=?', [$sale]) ?? throw new UserError('err_not_found');
         if ($s['voided_at']) throw new UserError('err_voided');
         q('UPDATE sales SET voided_at=?,voided_by=? WHERE id=?', [now(), $user, $sale]);
-        foreach (rows('SELECT product_id,qty FROM sale_items WHERE sale_id=?', [$sale]) as $i)
-            move_stock((int)$i['product_id'], (int)$s['branch_id'], (int)$i['qty'], 'void', $user, '#' . $sale);
+        foreach (sale_lines($sale) as $i) // items that came back earlier are already in stock
+            move_stock((int)$i['product_id'], (int)$s['branch_id'], $i['qty'] - $i['returned'], 'void', $user, '#' . $sale);
+    });
+}
+
+/** Items of a sale with 'returned' (how many came back) and 'net' (what the customer paid for the line after the discount). */
+function sale_lines(int $sale): array {
+    $s = row('SELECT subtotal,total FROM sales WHERE id=?', [$sale]);
+    $list = rows('SELECT i.*,(SELECT COALESCE(SUM(x.qty),0) FROM return_items x WHERE x.sale_item_id=i.id) returned FROM sale_items i WHERE i.sale_id=? ORDER BY i.id', [$sale]);
+    $sub = $done = 0;
+    foreach ($list as &$i) { // sharing the running total makes the lines add up to exactly what was paid
+        $sub += $i['qty'] * $i['price']; $upto = share($s['total'], $sub, $s['subtotal']);
+        $i['net'] = $upto - $done; $done = $upto;
+    }
+    return $list;
+}
+/**
+ * Takes items back from a sale. $items: [sale_items.id => qty]. The refund is what was paid for them after the discount.
+ * Like make_sale(), the same $token always returns the same record.
+ */
+function return_items(string $token, int $sale, int $user, array $items, string $method): int {
+    if (!preg_match('/^[a-f0-9]{32}$/', $token) || !in_array($method, ['cash', 'card'], true)) throw new UserError('err_form');
+    return tx(function () use ($token, $sale, $user, $items, $method) {
+        if ($old = row('SELECT id,sale_id FROM returns WHERE token=?', [$token])) {
+            if ((int)$old['sale_id'] !== $sale) throw new UserError('err_form');
+            return (int)$old['id'];
+        }
+        $s = row('SELECT * FROM sales WHERE id=?', [$sale]) ?? throw new UserError('err_not_found');
+        if ($s['voided_at']) throw new UserError('err_voided');
+        $lines = array_column(sale_lines($sale), null, 'id'); $back = []; $total = 0;
+        foreach ($items as $id => $n) {
+            $n = $n === '' ? 0 : parse_qty($n, 0); if ($n === 0) continue;
+            $i = $lines[$id] ?? throw new UserError('err_form');
+            $left = $i['qty'] - $i['returned'];
+            if ($n > $left) throw new UserError('err_return', ['name' => $i['name'], 'qty' => $left]);
+            $amount = share($i['net'], $i['returned'] + $n, $i['qty']) - share($i['net'], $i['returned'], $i['qty']);
+            $back[] = [$i, $n, $amount]; $total += $amount;
+        }
+        if (!$back) throw new UserError('err_return_empty');
+        q('INSERT INTO returns(token,sale_id,user_id,total,method,created_at) VALUES(?,?,?,?,?,?)', [$token, $sale, $user, $total, $method, now()]);
+        $ret = (int)db()->lastInsertId();
+        foreach ($back as [$i, $n, $amount]) {
+            q('INSERT INTO return_items(return_id,sale_item_id,qty,amount) VALUES(?,?,?,?)', [$ret, $i['id'], $n, $amount]);
+            move_stock((int)$i['product_id'], (int)$s['branch_id'], $n, 'return', $user, '#' . $sale);
+        }
+        return $ret;
     });
 }
 
@@ -105,9 +149,9 @@ function decide_transfer(int $id, bool $approve, int $user): void {
     });
 }
 
-/** @return array{0:string,1:array} SQL filter and arguments for a date range and optional branch */
-function sale_filter(string $from, string $to, ?int $branch): array {
-    $w = 's.created_at>=? AND s.created_at<=?'; $a = [$from . ' 00:00:00', $to . ' 23:59:59'];
+/** @return array{0:string,1:array} SQL filter and arguments for a date range and optional branch. $t: s for the day of the sale, r for the day of the return */
+function sale_filter(string $from, string $to, ?int $branch, string $t = 's'): array {
+    $w = "$t.created_at>=? AND $t.created_at<=?"; $a = [$from . ' 00:00:00', $to . ' 23:59:59'];
     if ($branch) { $w .= ' AND s.branch_id=?'; $a[] = $branch; }
     return [$w, $a];
 }
@@ -115,13 +159,21 @@ function sale_filter(string $from, string $to, ?int $branch): array {
 function report_ranges(string $today): array {
     return ['today' => $today, 'this_week' => date('Y-m-d', strtotime("$today monday this week")), 'this_month' => substr($today, 0, 8) . '01'];
 }
+/** Money that went back counts on the day of the return, so a day that is already closed never changes. */
 function report(string $from, string $to, ?int $branch): array {
     [$w, $a] = sale_filter($from, $to, $branch); $w .= ' AND s.voided_at IS NULL';
-    $sum = row("SELECT COUNT(*) n, COALESCE(SUM(total),0) total, COALESCE(SUM(cash),0) cash, COALESCE(SUM(card),0) card, COALESCE(SUM(discount),0) discount FROM sales s WHERE $w", $a);
-    $sum['cost'] = (int)val("SELECT COALESCE(SUM(i.qty*i.cost),0) FROM sale_items i JOIN sales s ON s.id=i.sale_id WHERE $w", $a);
+    [$rw, $ra] = sale_filter($from, $to, $branch, 'r'); $rw .= ' AND s.voided_at IS NULL'; $both = [...$a, ...$ra];
+    // Sales and returns as one list of signed amounts.
+    $money = "SELECT substr(s.created_at,1,10) day,1 n,s.total,s.cash,s.card,s.discount,0 returned FROM sales s WHERE $w
+        UNION ALL SELECT substr(r.created_at,1,10),0,-r.total,CASE r.method WHEN 'cash' THEN -r.total ELSE 0 END,CASE r.method WHEN 'card' THEN -r.total ELSE 0 END,0,r.total FROM returns r JOIN sales s ON s.id=r.sale_id WHERE $rw";
+    $goods = "SELECT i.product_id,i.name,i.qty,i.price,i.cost FROM sale_items i JOIN sales s ON s.id=i.sale_id WHERE $w
+        UNION ALL SELECT i.product_id,i.name,-x.qty,i.price,i.cost FROM return_items x JOIN returns r ON r.id=x.return_id JOIN sale_items i ON i.id=x.sale_item_id JOIN sales s ON s.id=r.sale_id WHERE $rw";
+    $sum = row('SELECT ' . implode(',', array_map(fn($k) => "COALESCE(SUM($k),0) $k", ['n', 'total', 'cash', 'card', 'discount', 'returned'])) . " FROM ($money)", $both);
+    $sum['cost'] = (int)val("SELECT COALESCE(SUM(qty*cost),0) FROM ($goods)", $both);
     return ['sum' => $sum,
-        'days' => rows("SELECT substr(s.created_at,1,10) day, COUNT(*) n, SUM(total) total, SUM(cash) cash, SUM(card) card FROM sales s WHERE $w GROUP BY day ORDER BY day DESC", $a),
-        'top' => rows("SELECT i.name, SUM(i.qty) qty, SUM(i.qty*i.price) total FROM sale_items i JOIN sales s ON s.id=i.sale_id WHERE $w GROUP BY i.product_id ORDER BY qty DESC, total DESC LIMIT 10", $a)];
+        'days' => rows("SELECT day, SUM(n) n, SUM(total) total, SUM(cash) cash, SUM(card) card FROM ($money) GROUP BY day ORDER BY day DESC", $both),
+        'top' => rows("SELECT name, SUM(g.qty) qty, SUM(g.qty*price) total FROM ($goods) g GROUP BY product_id HAVING SUM(g.qty)>0 ORDER BY 2 DESC, 3 DESC LIMIT 10", $both),
+        'returns' => rows("SELECT r.*,b.name branch,u.username FROM returns r JOIN sales s ON s.id=r.sale_id JOIN branches b ON b.id=s.branch_id JOIN users u ON u.id=r.user_id WHERE $rw ORDER BY r.id DESC", $ra)];
 }
 
 /** Stops spreadsheet programs from running a cell as a formula. */

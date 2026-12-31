@@ -12,7 +12,7 @@ Issues and pull requests are welcome in English or Turkish.
 | Path | What it holds |
 | --- | --- |
 | `public/index.php` | Every page and form, one `case` each |
-| `src/stock.php` | Business rules: sales, transfers, counts, import, reports |
+| `src/stock.php` | Business rules: sales, returns, transfers, counts, import, reports |
 | `src/web.php` | Sign-in, permissions, page helpers |
 | `src/core.php` | Database, languages, money |
 | `views/`, `lang/` | Screens and texts |
@@ -29,7 +29,7 @@ Issues and pull requests are welcome in English or Turkish.
 
 ## Good places to start
 
-VAT breakdown on receipts and reports, decimal quantities, a customer display, label printing, returns of single items, more languages.
+VAT breakdown on receipts and reports, decimal quantities, a customer display, label printing, more languages.
 
 ---
 
