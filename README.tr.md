@@ -21,12 +21,20 @@ Tek veya çok şubeli küçük mağazalar için ücretsiz stok ve satış progra
 ```
 git clone https://github.com/hobeser/rafta.git
 cd rafta
-php -S 127.0.0.1:8000 -t public
+php rafta.php
 ```
 
 Git yoksa [ZIP olarak indir](https://github.com/hobeser/rafta/archive/refs/heads/main.zip), aç ve son komutu klasörün içinde çalıştır.
 
 http://127.0.0.1:8000 adresini aç, mağazanı oluştur, sonra Ürünler sayfasından `examples/urunler.csv` dosyasını yükle.
+
+**Tek komutla hazır demo:**
+
+```
+php rafta.php demo
+```
+
+Demo, sekiz örnek ürün, iki şube, satış ve transfer içeren ayrı ve yeni bir örnek mağaza açar. Terminalde oluşturulan kullanıcı bilgilerini kullanarak gösterilen yerel adrese giriş yap. Mevcut mağaza verilerine ve oturumuna dokunulmaz. Ctrl+C ile durdur. Her demo yeni başlar; gerçek yerel mağazan için `php rafta.php` komutunu kullan. 8000 portu doluysa `--port=8080` ekle. PHP önceden bilgisayarında bulunmalı ve terminalden çalıştırılabilir olmalı; bu başlatıcı hiçbir şey indirmez veya kurmaz. Yalnızca kendi bilgisayarında erişilebilir.
 
 ## Sunucuya kur
 
