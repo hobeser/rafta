@@ -1,6 +1,6 @@
 # Changelog / Sürüm notları
 
-## Unreleased
+## 0.4.0
 
 - Products can have a VAT rate. Receipts then show the VAT included at each rate, and reports show totals with and without VAT. Prices include VAT, and the VAT follows the discount and returns. The rate is copied at the time of sale, so changing it later does not change old sales.
 - The product CSV has a new VAT column, and the import understands it
