@@ -21,12 +21,20 @@ You need PHP 8.1 or newer with the `pdo_sqlite` and `mbstring` extensions. There
 ```
 git clone https://github.com/hobeser/rafta.git
 cd rafta
-php -S 127.0.0.1:8000 -t public
+php rafta.php
 ```
 
 No git? [Download the ZIP](https://github.com/hobeser/rafta/archive/refs/heads/main.zip), unpack it and run the last command inside the folder.
 
 Open http://127.0.0.1:8000, create your store, then import `examples/products.csv` from the Products page.
+
+**Try a ready-to-use demo in one command:**
+
+```
+php rafta.php demo
+```
+
+The demo starts a fresh, separate sample shop with eight fictional products, two branches, sales and transfers. Copy the generated demo login details from the terminal and open the displayed local URL. No existing shop data or login session is touched. Stop with Ctrl+C. Each demo launch is fresh; use `php rafta.php` for a real local shop. If port 8000 is in use, add `--port=8080`. PHP must already be installed and available in your terminal; this launcher never downloads or installs anything. It listens only on your own computer, not the network.
 
 ## Put it on a server
 

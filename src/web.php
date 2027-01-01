@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 function start_web(): void {
     $https = ($_SERVER['HTTPS'] ?? '') !== '' && $_SERVER['HTTPS'] !== 'off';
-    session_name('rafta');
+    session_name(getenv('RAFTA_DEMO') === '1' ? 'rafta_demo' : 'rafta');
     session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'secure' => $https, 'path' => '/']);
     ini_set('session.use_strict_mode', '1');
     session_start();
