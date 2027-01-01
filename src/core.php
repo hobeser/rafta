@@ -21,8 +21,17 @@ function db(?string $path = null): PDO {
     $pdo->exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;');
     $pdo->exec(file_get_contents(ROOT . '/schema.sql'));
     if ($path !== ':memory:') @chmod($path, 0600);
+    if (!has_column('products', 'vat_rate')) add_columns();
     if (setting('search_version') !== SEARCH_VERSION) refresh_search();
     return $pdo;
+}
+/** Columns that tables of older versions lack. schema.sql only creates missing tables, so these are added here. */
+const NEW_COLUMNS = [['sale_items', 'vat_rate', 'INTEGER'], ['sale_items', 'paid', 'INTEGER'], ['sale_items', 'vat', 'INTEGER NOT NULL DEFAULT 0'],
+    ['return_items', 'vat', 'INTEGER NOT NULL DEFAULT 0'], ['products', 'vat_rate', 'INTEGER']];
+function has_column(string $table, string $column): bool { return (bool)val('SELECT 1 FROM pragma_table_info(?) WHERE name=?', [$table, $column]); }
+/** Adds all of them or none. Existing rows are not touched: old products and sales simply have no VAT rate. */
+function add_columns(): void {
+    tx(function () { foreach (NEW_COLUMNS as [$t, $c, $type]) if (!has_column($t, $c)) db()->exec("ALTER TABLE $t ADD COLUMN $c $type"); });
 }
 function q(string $sql, array $args = []): PDOStatement { $s = db()->prepare($sql); $s->execute($args); return $s; }
 function rows(string $sql, array $a = []): array { return q($sql, $a)->fetchAll(); }
@@ -108,6 +117,19 @@ function share(int $v, int $part, int $whole): int {
     foreach (str_split(decbin($v)) as $bit) { $r = $r * 2 + (int)$bit * $part; $q = $q * 2 + intdiv($r, $whole); $r %= $whole; }
     return $q;
 }
+/** VAT rates are stored in hundredths of a percent: 20% is 2000, 5.5% is 550. Empty means no rate, which is not the same as 0%. */
+function parse_rate(string $s): ?int {
+    $s = preg_replace('/[\s\x{00A0}\x{202F}%]/u', '', $s);
+    if ($s === '') return null;
+    if (!preg_match('/^(\d{1,3})(?:[.,](\d{1,2}))?$/', $s, $m)) throw new UserError('err_vat');
+    $v = (int)$m[1] * 100 + (int)str_pad($m[2] ?? '0', 2, '0');
+    return $v <= 10000 ? $v : throw new UserError('err_vat');
+}
+function rate_plain(?int $v): string {
+    return $v === null ? '' : intdiv($v, 100) . ($v % 100 ? NUMBERS[lang()][1] . rtrim(sprintf('%02d', $v % 100), '0') : '');
+}
+/** The VAT inside an amount that already includes it, rounded half up. */
+function vat_in(int $gross, int $rate): int { return intdiv(share($gross * 2, $rate, 10000 + $rate) + 1, 2); }
 const CURRENCIES = ['TRY' => '₺', 'EUR' => '€', 'USD' => '$', 'GBP' => '£'];
 function money_plain(int $v): string {
     [$group, $dec] = NUMBERS[lang()];

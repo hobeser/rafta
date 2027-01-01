@@ -3,9 +3,10 @@
 <table><?php foreach ($items as $i): ?><tr><td><?= h($i['name']) ?><small><?= (int)$i['qty'] ?> × <?= h(money($i['price'])) ?></small></td><td class="num"><?= h(money($i['qty'] * $i['price'])) ?></td></tr><?php endforeach ?></table>
 <?php if ($s['discount']): ?><p class="line"><span><?= te('subtotal') ?></span><span><?= h(money($s['subtotal'])) ?></span></p><p class="line"><span><?= te('discount') ?></span><span><?= h(money(-$s['discount'])) ?></span></p><?php endif ?>
 <p class="line total"><span><?= te('total') ?></span><strong><?= h(money($s['total'])) ?></strong></p>
+<?php foreach ($vat as $v): ?><p class="line"><span><?= te('vat_at', ['rate' => rate_plain($v['rate'])]) ?></span><span><?= h(money($v['vat'])) ?></span></p><?php endforeach ?>
 <?php foreach (['cash', 'card'] as $k) if ($s[$k]): ?><p class="line"><span><?= te($k) ?></span><span><?= h(money($s[$k])) ?></span></p><?php endif ?>
 <?php foreach ($returns as $r): ?><h2><?= te('returned') ?> <small><?= h(substr($r['created_at'], 0, 16)) ?></small></h2><table><?php foreach ($back as $x) if ($x['return_id'] === $r['id']): ?><tr><td><?= h($x['name']) ?><small><?= (int)$x['qty'] ?> ×</small></td><td class="num"><?= h(money(-$x['amount'])) ?></td></tr><?php endif ?></table>
-<p class="line"><span><?= te('refund') ?> (<?= te($r['method']) ?>)</span><span><?= h(money(-$r['total'])) ?></span></p><?php endforeach ?>
+<p class="line"><span><?= te('refund') ?> (<?= te($r['method']) ?>)</span><span><?= h(money(-$r['total'])) ?></span></p><?php $v = array_sum(array_column(array_filter($back, fn($x) => $x['return_id'] === $r['id']), 'vat')); if ($v): ?><p class="line"><span><?= te('vat_included') ?></span><span><?= h(money(-$v)) ?></span></p><?php endif; endforeach ?>
 <?php if ($returns): ?><p class="line total"><span><?= te('after_returns') ?></span><strong><?= h(money($s['total'] - array_sum(array_column($returns, 'total')))) ?></strong></p><?php endif ?>
 <small><?= te('not_fiscal') ?></small></section>
 <div class="row center noprint"><a class="btn" href="<?= h(url('till')) ?>"><?= te('new_sale') ?></a><button class="alt" type="button" data-print><?= te('print') ?></button>

@@ -41,7 +41,7 @@ On Apache hosting where you cannot change the web root, the included `.htaccess`
 ## Limits
 
 - Receipts are for information only. Rafta is not a fiscal cash register and does not issue invoices.
-- No VAT breakdown yet, and quantities are whole numbers.
+- The VAT breakdown is for information, and prices always include VAT. Quantities are whole numbers.
 - Uses SQLite, which suits a small shop. It is not built for many busy branches at once.
 
 ## Development

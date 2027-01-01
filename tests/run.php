@@ -61,13 +61,31 @@ fails('err_return', fn() => return_items(tok(), $s, 1, [$i => '1'], 'cash'));
 $s = make_sale(tok(), 1, 1, [[$p, 3]], 0, 0); return_items(tok(), $s, 1, [sale_lines($s)[0]['id'] => '1'], 'cash'); void_sale($s, 1);
 ok(stock($p, 1) === 10 && report($d, $d, null)['sum']['returned'] === $paid, 'voiding after a return restocks only the rest'); fails('err_voided', fn() => return_items(tok(), $s, 1, [1 => '1'], 'cash'));
 
+// VAT is part of the price, follows the discount, and every rounding adds up.
+foreach (['20' => 2000, '%20' => 2000, '5,5' => 550, '5.55 %' => 555, '0' => 0, '100' => 10000] as $x => $v) ok(parse_rate((string)$x) === $v, "rate $x");
+ok(parse_rate(' ') === null && rate_plain(null) === '' && rate_plain(0) === '0' && rate_plain(550) === '5.5' && rate_plain(1005) === '10.05', 'rate format'); foreach (['101', '100.01', '-1', 'x', '5.555'] as $x) fails('err_vat', fn() => parse_rate($x));
+ok(vat_in(12000, 2000) === 2000 && vat_in(100, 2000) === 17 && vat_in(3, 2000) === 1 && vat_in(500, 0) === 0 && vat_in(100, 10000) === 50 && vat_in(90_000_000_000_000_000, 2000) === 15_000_000_000_000_000, 'VAT in a price');
+q("UPDATE sales SET created_at='2020-02-01 10:00:00'"); q("UPDATE returns SET created_at='2020-02-01 10:00:00'"); ok(report('2020-02-01', '2020-02-01', null)['vat'] === [], 'no rates, no VAT table');
+$v = []; foreach ([['A', '0.99', '20'], ['B', '1.01', '20'], ['C', '10', '1'], ['D', '5', '0'], ['E', '7', '']] as [$x, $y, $z]) { $v[$x] = save_product(null, ['name' => "vat $x", 'price' => $y, 'vat_rate' => $z]); count_stock($v[$x], 1, 50, 1); }
+$vat = fn($from) => array_column(report($from, $from, null)['vat'], null, 'rate');
+$s = make_sale(tok(), 1, 1, [[$v['A'], 3], [$v['B'], 7], [$v['C'], 1], [$v['D'], 1], [$v['E'], 1]], 333, 0); $l = sale_lines($s); $z = $vat($d);
+ok(array_sum(array_column($l, 'paid')) === 2871 && array_column($l, 'paid') === array_column($l, 'net'), 'paid parts add up');
+ok(array_keys($z) === [2000, 100, 0] && $z[2000]['vat'] === vat_in($l[0]['paid'] + $l[1]['paid'], 2000) && $z[2000]['gross'] === $l[0]['paid'] + $l[1]['paid'] && $z[100]['vat'] === vat_in($l[2]['paid'], 100) && $z[0]['vat'] === 0, 'VAT by rate');
+ok(2871 - array_sum(array_column($z, 'gross')) === $l[4]['paid'] && $vat('2020-02-01') === [], 'goods without a rate stay out');
+save_product($v['A'], ['name' => 'vat A', 'price' => '9', 'vat_rate' => '10']); ok($vat($d) === $z, 'a new rate leaves old sales alone');
+q("UPDATE sales SET created_at='2020-03-01 10:00:00' WHERE id=?", [$s]);
+for ($i = 0; $i < 7; $i++) return_items(tok(), $s, 1, [$l[1]['id'] => '1'] + ($i < 3 ? [$l[0]['id'] => '1'] : []) + ($i ? [] : [$l[2]['id'] => '1', $l[3]['id'] => '1', $l[4]['id'] => '1']), 'cash');
+ok($vat('2020-03-01') === $z, 'a return leaves the VAT of the sale day alone'); foreach ($vat($d) as $x => $y) ok($y['gross'] === -$z[$x]['gross'] && $y['vat'] === -$z[$x]['vat'], "returning everything takes back all VAT at $x");
+void_sale($s, 1); ok($vat($d) === [] && $vat('2020-03-01') === [], 'voided sales have no VAT');
+
 $t = request_transfer($p, 1, 2, 4, 1); ok(stock($p, 1) === 10, 'request moves nothing'); decide_transfer($t, true, 1); ok(stock($p, 1) === 6 && stock($p, 2) === 4, 'transfer'); fails('err_decided', fn() => decide_transfer($t, true, 1));
 $t = request_transfer($p, 1, 2, 99, 1); fails('err_stock', fn() => decide_transfer($t, true, 1)); ok(val('SELECT status FROM transfers WHERE id=?', [$t]) === 'pending', 'failed approval stays pending'); fails('err_same_branch', fn() => request_transfer($p, 1, 1, 1, 1));
 ok(!rows('SELECT 1 FROM stock s WHERE qty<>(SELECT COALESCE(SUM(delta),0) FROM movements m WHERE m.product_id=s.product_id AND m.branch_id=s.branch_id)'), 'history adds up to stock');
 
+save_product($p, ['name' => 'Kupa', 'barcode' => '869', 'price' => '100', 'cost' => '40', 'low_stock' => '2', 'vat_rate' => '5,5']);
 $f = tempnam(sys_get_temp_dir(), 'r'); lang('tr');
 file_put_contents($f, "Ad;Barkod;Fiyat;Stok\nKupa Büyük;869;120,50;9\n\"Defter; çizgili\";111;25;5\n"); ok(import_products($f, 1, 1) === [1, 1], 'import counts');
-$k = row("SELECT * FROM products WHERE barcode='869'"); ok($k['price'] === 12050 && $k['cost'] === 4000 && $k['low_stock'] === 2 && stock($p, 1) === 9, 'import keeps missing columns');
+$k = row("SELECT * FROM products WHERE barcode='869'"); ok($k['price'] === 12050 && $k['cost'] === 4000 && $k['low_stock'] === 2 && $k['vat_rate'] === 550 && stock($p, 1) === 9, 'import keeps missing columns');
 file_put_contents($f, "Ad;Fiyat\nYeni;10\nBozuk;abc\n"); fails('err_csv_line', fn() => import_products($f, 1, 1)); ok(!val("SELECT 1 FROM products WHERE name='Yeni'"), 'bad import saves nothing');
 file_put_contents($f, mb_convert_encoding("Ürün;Fiyat\nŞişe;10\n", 'ISO-8859-9', 'UTF-8')); import_products($f, 1, 1); ok((bool)val("SELECT 1 FROM products WHERE name='Şişe'"), 'old Excel encoding');
 ok(csv_safe('=1+1') === "'=1+1" && csv_safe('-5') === '-5', 'csv formulas');
@@ -78,10 +96,10 @@ foreach (array_keys(LANGS) as $l) {
     $b = require ROOT . "/lang/$l.php"; ok(!array_diff_key($a, $b) && !array_diff_key($b, $a), "$l has every text");
     foreach ($a as $key => $s) { preg_match_all('/\{\w+\}/', $s, $x); preg_match_all('/\{\w+\}/', $b[$key] ?? '', $y); sort($x[0]); sort($y[0]); ok($x[0] === $y[0], "$l placeholders differ: $key"); }
     // The headings named in the import help, and the ones the export writes, must both be understood.
-    lang($l); preg_match('/: ([^.]+)\./u', $b['import_hint'], $m); $help = array_map('trim', explode(';', $m[1])); $out = array_map(fn($k) => $b[$k], ['name', 'barcode', 'category', 'price', 'cost', 'stock', 'low_stock']);
+    lang($l); preg_match('/: ([^.]+)\./u', $b['import_hint'], $m); $help = array_map('trim', explode(';', $m[1])); $out = array_map(fn($k) => $b[$k], ['name', 'barcode', 'category', 'price', 'cost', 'stock', 'low_stock', 'vat_rate']);
     foreach ([$help, $out] as $i => $heads) {
-        file_put_contents($f, implode(';', $heads) . "\n$l$i;$l$i;C;1234" . NUMBERS[$l][1] . "50;2;7;3\n"); import_products($f, 1, 1);
-        $k = row('SELECT * FROM products WHERE barcode=?', ["$l$i"]); ok($k && [$k['name'], $k['category'], $k['price'], $k['cost'], $k['low_stock'], stock($k['id'], 1)] === ["$l$i", 'C', 123450, 200, 3, 7], "$l import headings $i");
+        file_put_contents($f, implode(';', $heads) . "\n$l$i;$l$i;C;1234" . NUMBERS[$l][1] . "50;2;7;3;5" . NUMBERS[$l][1] . "5\n"); import_products($f, 1, 1);
+        $k = row('SELECT * FROM products WHERE barcode=?', ["$l$i"]); ok($k && [$k['name'], $k['category'], $k['price'], $k['cost'], $k['low_stock'], $k['vat_rate'], stock($k['id'], 1)] === ["$l$i", 'C', 123450, 200, 3, 550, 7], "$l import headings $i");
     }
 }
 unlink($f);
@@ -95,4 +113,11 @@ $out = ''; foreach ($h as $x) { $out .= stream_get_contents($x); pclose($x); } o
 $f = tempnam(sys_get_temp_dir(), 'r'); db($f); $p = save_product(null, ['name' => 'Café', 'price' => '1']);
 q("UPDATE products SET name_search='café'"); q("DELETE FROM settings WHERE k='search_version'"); db($f);
 ok(val('SELECT name_search FROM products WHERE id=?', [$p]) === 'cafe' && setting('search_version') === SEARCH_VERSION, 'old search names are rebuilt'); foreach (glob("$f*") as $x) unlink($x);
+
+// A shop from before VAT gets the new columns, and its records stay as they were.
+$f = tempnam(sys_get_temp_dir(), 'r'); db($f); q("INSERT INTO branches(name) VALUES('A')"); q("INSERT INTO users(username,password,role) VALUES('u','x','admin')"); $p = save_product(null, ['name' => 'Eski', 'price' => '12']); count_stock($p, 1, 9, 1);
+$s = make_sale(tok(), 1, 1, [[$p, 2]], 0, 0); return_items(tok(), $s, 1, [1 => '1'], 'cash'); foreach (NEW_COLUMNS as [$t, $c]) db()->exec("ALTER TABLE $t DROP COLUMN $c"); $was = [row('SELECT * FROM products'), row('SELECT * FROM sale_items'), row('SELECT * FROM return_items')];
+db($f); foreach (NEW_COLUMNS as [$t, $c]) ok(has_column($t, $c), "$t.$c is added"); foreach (['products', 'sale_items', 'return_items'] as $i => $t) ok(array_intersect_key(row("SELECT * FROM $t"), $was[$i]) === $was[$i], "$t rows are kept");
+$d = date('Y-m-d'); return_items(tok(), $s, 1, [1 => '1'], 'cash'); ok(report($d, $d, null)['vat'] === [] && report($d, $d, null)['sum']['total'] === 0, 'old sales have no VAT and can still be returned');
+save_product($p, ['name' => 'Eski', 'price' => '12', 'vat_rate' => '20']); make_sale(tok(), 1, 1, [[$p, 1]], 0, 0); ok(report($d, $d, null)['vat'] === [['rate' => 2000, 'gross' => 1200, 'vat' => 200]], 'VAT after the upgrade'); foreach (glob("$f*") as $x) unlink($x);
 echo $bad ? "$bad of $n checks failed\n" : "All $n checks passed\n"; exit($bad ? 1 : 0);

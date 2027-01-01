@@ -1,5 +1,17 @@
 # Changelog / Sürüm notları
 
+## Unreleased
+
+- Products can have a VAT rate. Receipts then show the VAT included at each rate, and reports show totals with and without VAT. Prices include VAT, and the VAT follows the discount and returns. The rate is copied at the time of sale, so changing it later does not change old sales.
+- The product CSV has a new VAT column, and the import understands it
+- Existing databases are updated the first time Rafta opens. Make a backup first. Older sales have no VAT rate and are listed separately in the reports.
+
+### Türkçe
+
+- Ürüne KDV oranı yazılabilir. Fişte her orandaki KDV, raporlarda KDV dahil ve hariç tutarlar görünür. Fiyatlara KDV dahildir; KDV, indirim ve iadeye göre hesaplanır. Oran satış anında kaydedilir, sonradan değiştirmek eski satışları değiştirmez.
+- Ürün CSV dosyasına KDV sütunu eklendi, içe aktarma da bu sütunu tanır
+- Kayıtlı veritabanı Rafta ilk açıldığında güncellenir. Önce yedek al. Eski satışların KDV oranı yoktur, raporlarda ayrı satırda görünür.
+
 ## 0.3.0
 
 - Search ignores accents in every language: "cafe" finds "Café" and "pinata" finds "Piñata". Existing products are updated the first time Rafta opens.

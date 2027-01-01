@@ -4,6 +4,7 @@
 <label><?= te('barcode') ?><input name="barcode" maxlength="64" value="<?= h($pr['barcode'] ?? '') ?>" autocomplete="off"></label>
 <label><?= te('category') ?><input name="category" maxlength="100" list="cats" value="<?= h($pr['category'] ?? '') ?>"></label><datalist id="cats"><?php foreach ($cats as $c): ?><option value="<?= h($c['name']) ?>"><?php endforeach ?></datalist>
 <div class="pair"><label><?= te('price') ?><input name="price" inputmode="decimal" required value="<?= $pr ? h(money_plain($pr['price'])) : '' ?>"></label><label><?= te('cost') ?><input name="cost" inputmode="decimal" value="<?= $pr ? h(money_plain($pr['cost'])) : '' ?>"></label></div>
+<label><?= te('vat_rate') ?><input name="vat_rate" inputmode="decimal" maxlength="8" value="<?= h(rate_plain($pr['vat_rate'] ?? null)) ?>"><small><?= te('vat_hint') ?></small></label>
 <label><?= te('low_stock') ?><input name="low_stock" inputmode="numeric" value="<?= (int)($pr['low_stock'] ?? 0) ?>"><small><?= te('low_stock_hint') ?></small></label>
 <?php if (!$pr): ?><fieldset><legend><?= te('opening_stock') ?></legend><?php foreach (branches() as $x): ?><label><?= h($x['name']) ?><input name="stock[<?= (int)$x['id'] ?>]" inputmode="numeric" placeholder="0"></label><?php endforeach ?></fieldset><?php endif ?>
 <button><?= te('save') ?></button></form><?php endif ?>

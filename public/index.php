@@ -65,8 +65,8 @@ try {
             $cost = is_admin();
             $d = rows("SELECT * FROM products p WHERE $w ORDER BY p.name_search", $a);
             $st = []; foreach (rows('SELECT * FROM stock') as $x) $st[$x['product_id']][$x['branch_id']] = $x['qty'];
-            csv_out('products.csv', array_merge([t('name'), t('barcode'), t('category'), t('price')], $cost ? [t('cost')] : [], [t('low_stock')], array_column($bs, 'name')),
-                array_map(fn($r) => array_merge([$r['name'], $r['barcode'], $r['category'], money_plain($r['price'])], $cost ? [money_plain($r['cost'])] : [], [$r['low_stock']], array_map(fn($b) => $st[$r['id']][$b['id']] ?? 0, $bs)), $d));
+            csv_out('products.csv', array_merge([t('name'), t('barcode'), t('category'), t('price')], $cost ? [t('cost')] : [], [t('low_stock'), t('vat_rate')], array_column($bs, 'name')),
+                array_map(fn($r) => array_merge([$r['name'], $r['barcode'], $r['category'], money_plain($r['price'])], $cost ? [money_plain($r['cost'])] : [], [$r['low_stock'], rate_plain($r['vat_rate'])], array_map(fn($b) => $st[$r['id']][$b['id']] ?? 0, $bs)), $d));
         }
         $page = max(1, (int)get('page')); $n = (int)val("SELECT COUNT(*) FROM products p WHERE $w", $a);
         $list = rows("SELECT * FROM products p WHERE $w ORDER BY p.name_search LIMIT 50 OFFSET " . ($page - 1) * 50, $a);
@@ -135,7 +135,8 @@ try {
             go('sale', ['id' => $s['id']]);
         }
         render('sale', ['s' => $s, 'items' => sale_lines((int)$s['id']), 'returns' => rows('SELECT * FROM returns WHERE sale_id=? ORDER BY id', [$s['id']]),
-            'back' => rows('SELECT x.*,i.name FROM return_items x JOIN sale_items i ON i.id=x.sale_item_id WHERE i.sale_id=? ORDER BY x.id', [$s['id']])]);
+            'back' => rows('SELECT x.*,i.name FROM return_items x JOIN sale_items i ON i.id=x.sale_item_id WHERE i.sale_id=? ORDER BY x.id', [$s['id']]),
+            'vat' => rows('SELECT vat_rate rate,SUM(vat) vat FROM sale_items WHERE sale_id=? AND vat_rate IS NOT NULL GROUP BY vat_rate ORDER BY vat_rate DESC', [$s['id']])]);
 
     case 'transfers':
         if ($isPost) {

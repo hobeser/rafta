@@ -29,7 +29,7 @@ Issues and pull requests are welcome in English or Turkish.
 
 ## Good places to start
 
-VAT breakdown on receipts and reports, decimal quantities, a customer display, label printing, more languages.
+Decimal quantities, a customer display, label printing, more languages.
 
 ---
 

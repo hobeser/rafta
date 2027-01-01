@@ -41,7 +41,7 @@ Kök klasörü değiştiremediğin Apache hostinglerde, paketteki `.htaccess` do
 ## Sınırları
 
 - Fişler bilgi amaçlıdır. Rafta yazarkasa değildir, fatura kesmez.
-- KDV dökümü henüz yok, adetler tam sayıdır.
+- KDV dökümü bilgi amaçlıdır, fiyatlara her zaman KDV dahildir. Adetler tam sayıdır.
 - SQLite kullanır, küçük mağazaya uygundur. Aynı anda çok yoğun çalışan çok sayıda şube için tasarlanmadı.
 
 ## Geliştirme

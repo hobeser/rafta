@@ -22,12 +22,12 @@ function save_product(?int $id, array $d): int {
     if ($barcode !== null && val('SELECT id FROM products WHERE barcode=? AND id<>?', [$barcode, $id ?? 0]))
         throw new UserError('err_barcode_taken', ['code' => $barcode]);
     $f = [$name, fold($name), $barcode, mb_substr(trim((string)($d['category'] ?? '')), 0, 100),
-        parse_money((string)($d['price'] ?? '')), parse_money((string)($d['cost'] ?? '')), parse_qty(($d['low_stock'] ?? '') === '' ? 0 : $d['low_stock'], 0)];
+        parse_money((string)($d['price'] ?? '')), parse_money((string)($d['cost'] ?? '')), parse_qty(($d['low_stock'] ?? '') === '' ? 0 : $d['low_stock'], 0), parse_rate((string)($d['vat_rate'] ?? ''))];
     if ($id) {
-        q('UPDATE products SET name=?,name_search=?,barcode=?,category=?,price=?,cost=?,low_stock=? WHERE id=?', [...$f, $id]);
+        q('UPDATE products SET name=?,name_search=?,barcode=?,category=?,price=?,cost=?,low_stock=?,vat_rate=? WHERE id=?', [...$f, $id]);
         return $id;
     }
-    q('INSERT INTO products(name,name_search,barcode,category,price,cost,low_stock,created_at) VALUES(?,?,?,?,?,?,?,?)', [...$f, now()]);
+    q('INSERT INTO products(name,name_search,barcode,category,price,cost,low_stock,vat_rate,created_at) VALUES(?,?,?,?,?,?,?,?,?)', [...$f, now()]);
     return (int)db()->lastInsertId();
 }
 
@@ -59,7 +59,7 @@ function make_sale(string $token, int $branch, int $user, array $items, int $dis
         if (!$want) throw new UserError('err_cart_empty');
         $lines = []; $sub = 0;
         foreach ($want as $pid => $n) {
-            $p = row('SELECT id,name,price,cost FROM products WHERE id=? AND active=1', [$pid]) ?? throw new UserError('err_product');
+            $p = row('SELECT id,name,price,cost,vat_rate FROM products WHERE id=? AND active=1', [$pid]) ?? throw new UserError('err_product');
             $lines[] = [$p, $n]; $sub += $p['price'] * $n;
         }
         if ($discount < 0 || $discount > $sub) throw new UserError('err_discount');
@@ -69,8 +69,15 @@ function make_sale(string $token, int $branch, int $user, array $items, int $dis
             [$token, $branch, $user, $sub, $discount, $total, $total - $card, $card, now()]);
         $sale = (int)db()->lastInsertId();
         foreach ($lines as [$p, $n]) {
-            q('INSERT INTO sale_items(sale_id,product_id,name,qty,price,cost) VALUES(?,?,?,?,?,?)', [$sale, $p['id'], $p['name'], $n, $p['price'], $p['cost']]);
+            q('INSERT INTO sale_items(sale_id,product_id,name,qty,price,cost,vat_rate) VALUES(?,?,?,?,?,?,?)', [$sale, $p['id'], $p['name'], $n, $p['price'], $p['cost'], $p['vat_rate']]);
             move_stock((int)$p['id'], $branch, -$n, 'sale', $user, '#' . $sale);
+        }
+        // VAT is worked out on what was paid after the discount. Running totals keep each rate's lines equal to the VAT of their sum.
+        $sum = [];
+        foreach (sale_lines($sale) as $i) {
+            $vat = 0; $rate = $i['vat_rate'];
+            if ($rate !== null) { $was = $sum[$rate] ?? 0; $sum[$rate] = $was + $i['net']; $vat = vat_in($sum[$rate], $rate) - vat_in($was, $rate); }
+            q('UPDATE sale_items SET paid=?,vat=? WHERE id=?', [$i['net'], $vat, $i['id']]);
         }
         return $sale;
     });
@@ -116,14 +123,14 @@ function return_items(string $token, int $sale, int $user, array $items, string 
             $i = $lines[$id] ?? throw new UserError('err_form');
             $left = $i['qty'] - $i['returned'];
             if ($n > $left) throw new UserError('err_return', ['name' => $i['name'], 'qty' => $left]);
-            $amount = share($i['net'], $i['returned'] + $n, $i['qty']) - share($i['net'], $i['returned'], $i['qty']);
-            $back[] = [$i, $n, $amount]; $total += $amount;
+            [$amount, $vat] = array_map(fn($v) => share($v, $i['returned'] + $n, $i['qty']) - share($v, $i['returned'], $i['qty']), [$i['net'], $i['vat']]);
+            $back[] = [$i, $n, $amount, $vat]; $total += $amount;
         }
         if (!$back) throw new UserError('err_return_empty');
         q('INSERT INTO returns(token,sale_id,user_id,total,method,created_at) VALUES(?,?,?,?,?,?)', [$token, $sale, $user, $total, $method, now()]);
         $ret = (int)db()->lastInsertId();
-        foreach ($back as [$i, $n, $amount]) {
-            q('INSERT INTO return_items(return_id,sale_item_id,qty,amount) VALUES(?,?,?,?)', [$ret, $i['id'], $n, $amount]);
+        foreach ($back as [$i, $n, $amount, $vat]) {
+            q('INSERT INTO return_items(return_id,sale_item_id,qty,amount,vat) VALUES(?,?,?,?,?)', [$ret, $i['id'], $n, $amount, $vat]);
             move_stock((int)$i['product_id'], (int)$s['branch_id'], $n, 'return', $user, '#' . $sale);
         }
         return $ret;
@@ -168,11 +175,14 @@ function report(string $from, string $to, ?int $branch): array {
         UNION ALL SELECT substr(r.created_at,1,10),0,-r.total,CASE r.method WHEN 'cash' THEN -r.total ELSE 0 END,CASE r.method WHEN 'card' THEN -r.total ELSE 0 END,0,r.total FROM returns r JOIN sales s ON s.id=r.sale_id WHERE $rw";
     $goods = "SELECT i.product_id,i.name,i.qty,i.price,i.cost FROM sale_items i JOIN sales s ON s.id=i.sale_id WHERE $w
         UNION ALL SELECT i.product_id,i.name,-x.qty,i.price,i.cost FROM return_items x JOIN returns r ON r.id=x.return_id JOIN sale_items i ON i.id=x.sale_item_id JOIN sales s ON s.id=r.sale_id WHERE $rw";
+    $vat = "SELECT i.vat_rate rate,i.paid gross,i.vat FROM sale_items i JOIN sales s ON s.id=i.sale_id WHERE $w AND i.vat_rate IS NOT NULL
+        UNION ALL SELECT i.vat_rate,-x.amount,-x.vat FROM return_items x JOIN returns r ON r.id=x.return_id JOIN sale_items i ON i.id=x.sale_item_id JOIN sales s ON s.id=r.sale_id WHERE $rw AND i.vat_rate IS NOT NULL";
     $sum = row('SELECT ' . implode(',', array_map(fn($k) => "COALESCE(SUM($k),0) $k", ['n', 'total', 'cash', 'card', 'discount', 'returned'])) . " FROM ($money)", $both);
     $sum['cost'] = (int)val("SELECT COALESCE(SUM(qty*cost),0) FROM ($goods)", $both);
     return ['sum' => $sum,
         'days' => rows("SELECT day, SUM(n) n, SUM(total) total, SUM(cash) cash, SUM(card) card FROM ($money) GROUP BY day ORDER BY day DESC", $both),
         'top' => rows("SELECT name, SUM(g.qty) qty, SUM(g.qty*price) total FROM ($goods) g GROUP BY product_id HAVING SUM(g.qty)>0 ORDER BY 2 DESC, 3 DESC LIMIT 10", $both),
+        'vat' => rows("SELECT rate, SUM(gross) gross, SUM(vat) vat FROM ($vat) GROUP BY rate ORDER BY rate DESC", $both),
         'returns' => rows("SELECT r.*,b.name branch,u.username FROM returns r JOIN sales s ON s.id=r.sale_id JOIN branches b ON b.id=s.branch_id JOIN users u ON u.id=r.user_id WHERE $rw ORDER BY r.id DESC", $ra)];
 }
 
@@ -190,11 +200,12 @@ function import_products(string $file, int $branch, int $user): array {
     $f = fopen('php://temp', 'r+'); fwrite($f, $text); rewind($f);
     $alias = ['name' => 'name', 'urun' => 'name', 'urun adi' => 'name', 'ad' => 'name', 'barcode' => 'barcode', 'barkod' => 'barcode',
         'category' => 'category', 'kategori' => 'category', 'price' => 'price', 'fiyat' => 'price', 'cost' => 'cost', 'maliyet' => 'cost',
-        'stock' => 'stock', 'stok' => 'stock', 'low stock' => 'low_stock', 'low_stock' => 'low_stock', 'kritik stok' => 'low_stock'];
+        'stock' => 'stock', 'stok' => 'stock', 'low stock' => 'low_stock', 'low_stock' => 'low_stock', 'kritik stok' => 'low_stock',
+        'vat' => 'vat_rate', 'vat rate' => 'vat_rate', 'kdv' => 'vat_rate', 'kdv orani' => 'vat_rate', 'mwst' => 'vat_rate', 'iva' => 'vat_rate', 'tva' => 'vat_rate'];
     // The headings of every language work too, so a file saved in one language can be read in another.
     foreach (array_keys(LANGS) as $l) {
         $texts = require ROOT . "/lang/$l.php";
-        foreach (['name', 'barcode', 'category', 'price', 'cost', 'stock', 'low_stock'] as $k) $alias[fold($texts[$k])] ??= $k;
+        foreach (['name', 'barcode', 'category', 'price', 'cost', 'stock', 'low_stock', 'vat_rate'] as $k) $alias[fold($texts[$k])] ??= $k;
     }
     $head = array_map(fn($c) => $alias[fold(trim((string)$c))] ?? null, fgetcsv($f, null, $sep, '"', '') ?: []);
     if (!in_array('name', $head, true)) throw new UserError('err_csv_head');
@@ -209,6 +220,7 @@ function import_products(string $file, int $branch, int $user): array {
                 $old = ($d['barcode'] ?? '') !== '' ? row('SELECT * FROM products WHERE barcode=?', [$d['barcode']]) : null;
                 if ($old) foreach (['category', 'low_stock'] as $k) $d[$k] ??= $old[$k];
                 if ($old) foreach (['price', 'cost'] as $k) $d[$k] ??= intdiv($old[$k], 100) . '.' . str_pad((string)($old[$k] % 100), 2, '0', STR_PAD_LEFT);
+                if ($old) $d['vat_rate'] ??= rate_plain($old['vat_rate']);
                 $id = save_product($old ? (int)$old['id'] : null, $d);
                 $old ? $upd++ : $new++;
                 if (($d['stock'] ?? '') !== '') {
