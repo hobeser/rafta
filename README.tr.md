@@ -36,7 +36,11 @@ http://127.0.0.1:8000 adresini aç, mağazanı oluştur, sonra Ürünler sayfas�
 
 Kök klasörü değiştiremediğin Apache hostinglerde, paketteki `.htaccess` dosyaları ziyaretçiyi `public/` klasörüne yönlendirmek ve diğer klasörleri kapatmak içindir. Mutlaka kendin dene: `/data/rafta.sqlite` adresi dosya **indirmemeli**. nginx'te bu dosyalar çalışmaz, kök klasör `public/` olmalı.
 
-**Yedek:** her şey `data/rafta.sqlite` içinde. `sqlite3 data/rafta.sqlite ".backup yedek.sqlite"` ile al ya da sunucuyu durdurup `data/` klasörünün tamamını kopyala.
+## Yedekleme ve geri yükleme
+
+Yönetici olarak giriş yap, Ayarlar sayfasından **Yedeği indir** seçeneğini kullan. Rafta, çalışmaya devam ederken tamamlanmış işlemlerin tutarlı SQLite kopyasını oluşturur. Dosyada hesap bilgileri ve parola özetleri de bulunur; gizli tut, mümkünse şifreli depolama kullan. Herkese açık depolara yükleme.
+
+Geri yükleme için uygulamayı durdur, mevcut veri klasörünün tamamını güvenlik kopyası olarak sakla ve indirdiğin yedeği yeni yazılabilir veri klasörüne `rafta.sqlite` adıyla (veya yapılandırılmış `RAFTA_DB` konumuna) yerleştir. Eski WAL ve SHM dosyalarını yeni klasöre aktarma. Yeniden başlatıp satışa devam etmeden önce sonucu kontrol et. Mümkünse önce ayrı bir test ortamında dene.
 
 ## Sınırları
 

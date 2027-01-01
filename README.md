@@ -36,7 +36,11 @@ Open http://127.0.0.1:8000, create your store, then import `examples/products.cs
 
 On Apache hosting where you cannot change the web root, the included `.htaccess` files are meant to send visitors to `public/` and block the other folders. Check this yourself: opening `/data/rafta.sqlite` must **not** download a file. On nginx those files do nothing, so the web root must be `public/`.
 
-**Backup:** everything is in `data/rafta.sqlite`. Copy it with `sqlite3 data/rafta.sqlite ".backup backup.sqlite"`, or stop the server first and copy the whole `data/` folder.
+## Backup and recovery
+
+Sign in as an administrator, open Settings and select **Download backup**. Rafta creates a consistent SQLite snapshot of all committed data, including sales made since the last checkpoint, while the shop remains online. The file includes account information and password hashes; keep it private, ideally in encrypted storage. Do not upload it to public repositories.
+
+To recover, stop the application, preserve the entire current data directory as a safety copy, and put the downloaded backup in a fresh writable data directory as `rafta.sqlite` (or at your configured `RAFTA_DB` location). Do not carry over old WAL or SHM sidecar files. Restart and check the results before resuming sales. If possible, test recovery in a separate instance first.
 
 ## Limits
 

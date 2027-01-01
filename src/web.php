@@ -79,6 +79,23 @@ function setup_code(): ?string {
     if (!is_file($f)) { file_put_contents($f, bin2hex(random_bytes(6)) . "\n", LOCK_EX); @chmod($f, 0600); }
     return trim((string)file_get_contents($f));
 }
+/** Only admins may download the complete database; the temporary file is outside the public web root. */
+function backup_download(): never {
+    need_admin();
+    $path = backup_database();
+    try {
+        ignore_user_abort(true); // Finish cleaning up even if the browser cancels the download.
+        session_write_close();
+        header('Content-Type: application/vnd.sqlite3');
+        header('Content-Disposition: attachment; filename="rafta-backup-' . date('Y-m-d-His') . '.sqlite"');
+        header('Content-Length: ' . filesize($path));
+        readfile($path);
+    } finally {
+        @unlink($path);
+    }
+    exit;
+}
+
 function csv_out(string $name, array $head, iterable $data): never {
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="' . $name . '"');

@@ -168,6 +168,8 @@ try {
         need_admin();
         if ($isPost) {
             switch (post('do')) {
+            case 'backup':
+                backup_download();
             case 'store':
                 set_setting('store', mb_substr(trim(post('store')) ?: 'Rafta', 0, 80));
                 if (isset(CURRENCIES[post('currency')])) set_setting('currency', post('currency'));

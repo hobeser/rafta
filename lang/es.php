@@ -1,5 +1,9 @@
 <?php
 return [
+    'backup' => 'Copia de seguridad de la base de datos',
+    'backup_hint' => 'Descarga una copia completa de la base de datos de la tienda, incluidos productos, existencias, ventas y cuentas. Guarda este archivo de forma segura y privada.',
+    'backup_download' => 'Descargar copia',
+    'err_backup' => 'No se pudo crear la copia de seguridad. Comprueba el espacio de almacenamiento del servidor e inténtalo de nuevo.',
     'home' => 'Resumen',
     'till' => 'Caja',
     'products' => 'Productos',

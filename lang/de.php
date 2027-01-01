@@ -1,5 +1,9 @@
 <?php
 return [
+    'backup' => 'Datenbanksicherung',
+    'backup_hint' => 'Lade eine vollständige Kopie deiner Geschäftsdatenbank mit Produkten, Beständen, Verkäufen und Konten herunter. Bewahre diese Datei sicher und vertraulich auf.',
+    'backup_download' => 'Sicherung herunterladen',
+    'err_backup' => 'Die Datenbanksicherung konnte nicht erstellt werden. Prüfe den Speicherplatz des Servers und versuche es erneut.',
     'home' => 'Übersicht',
     'till' => 'Kasse',
     'products' => 'Artikel',
