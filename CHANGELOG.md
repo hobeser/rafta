@@ -1,5 +1,15 @@
 # Changelog / Sürüm notları
 
+## Unreleased
+
+- Administrators can download a consistent SQLite database backup from Settings without shutting down the shop.
+- Added backup integrity and snapshot tests, and Windows CI coverage.
+
+### Türkçe
+
+- Yönetici, mağazayı durdurmadan Ayarlar sayfasından tutarlı SQLite veritabanı yedeği indirebilir.
+- Yedek bütünlüğü ve anlık kopya testleri, Windows CI denetimleri eklendi.
+
 ## 0.4.0
 
 - Products can have a VAT rate. Receipts then show the VAT included at each rate, and reports show totals with and without VAT. Prices include VAT, and the VAT follows the discount and returns. The rate is copied at the time of sale, so changing it later does not change old sales.

@@ -33,6 +33,21 @@ function has_column(string $table, string $column): bool { return (bool)val('SEL
 function add_columns(): void {
     tx(function () { foreach (NEW_COLUMNS as [$t, $c, $type]) if (!has_column($t, $c)) db()->exec("ALTER TABLE $t ADD COLUMN $c $type"); });
 }
+/** Make a consistent SQLite snapshot, including committed WAL data, without stopping the shop. */
+function backup_database(): string {
+    $path = tempnam(sys_get_temp_dir(), 'rafta-backup-');
+    if ($path === false) throw new UserError('err_backup');
+    @chmod($path, 0600);
+    try {
+        q('VACUUM INTO ?', [$path]);
+        return $path;
+    } catch (Throwable $e) {
+        @unlink($path);
+        error_log('Rafta backup: ' . $e->getMessage());
+        throw new UserError('err_backup');
+    }
+}
+
 function q(string $sql, array $args = []): PDOStatement { $s = db()->prepare($sql); $s->execute($args); return $s; }
 function rows(string $sql, array $a = []): array { return q($sql, $a)->fetchAll(); }
 function row(string $sql, array $a = []): ?array { return q($sql, $a)->fetch() ?: null; }

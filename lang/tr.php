@@ -1,5 +1,9 @@
 <?php
 return [
+    'backup' => 'Veritabanı yedeği',
+    'backup_hint' => 'Ürünler, stok, satışlar ve hesaplar dahil mağaza veritabanının tam kopyasını indir. Dosyayı gizli tut ve güvenli bir yerde sakla.',
+    'backup_download' => 'Yedeği indir',
+    'err_backup' => 'Veritabanı yedeği oluşturulamadı. Sunucu depolama alanını kontrol edip yeniden dene.',
     'home' => 'Özet',
     'till' => 'Satış',
     'products' => 'Ürünler',

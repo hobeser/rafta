@@ -1,5 +1,9 @@
 <?php
 return [
+    'backup' => 'Database backup',
+    'backup_hint' => 'Download a complete copy of your shop database, including products, stock, sales and accounts. Keep this file private and store it safely.',
+    'backup_download' => 'Download backup',
+    'err_backup' => 'Could not create a database backup. Check the server storage and try again.',
     'home' => 'Overview',
     'till' => 'Till',
     'products' => 'Products',

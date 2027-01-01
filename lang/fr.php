@@ -1,5 +1,9 @@
 <?php
 return [
+    'backup' => 'Sauvegarde de la base de données',
+    'backup_hint' => 'Télécharge une copie complète de la base de données du magasin, avec les produits, les stocks, les ventes et les comptes. Conserve ce fichier en lieu sûr et protège sa confidentialité.',
+    'backup_download' => 'Télécharger la sauvegarde',
+    'err_backup' => 'Impossible de créer la sauvegarde. Vérifie la capacité de stockage du serveur et réessaie.',
     'home' => 'Accueil',
     'till' => 'Caisse',
     'products' => 'Produits',

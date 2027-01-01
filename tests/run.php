@@ -7,6 +7,11 @@ function ok(bool $c, string $m): void { global $n, $bad; $n++; if (!$c) { $bad++
 function fails(string $key, callable $f): void { try { $f(); ok(false, "expected $key"); } catch (UserError $e) { ok($e->key === $key, "expected $key, got $e->key"); } }
 function stock(int $p, int $b): int { return (int)val('SELECT qty FROM stock WHERE product_id=? AND branch_id=?', [$p, $b]); }
 function tok(): string { return bin2hex(random_bytes(16)); }
+function remove_test_db(string $path): void {
+    // Windows cannot remove files that SQLite still holds open.
+    db(':memory:');
+    foreach ([$path, $path . '-wal', $path . '-shm'] as $file) if (is_file($file)) unlink($file);
+}
 if (($argv[1] ?? '') === 'sell') { // helper process for the race test
     db($argv[2]); try { make_sale(tok(), 1, 1, [[1, 1]], 0, 0); echo 'S'; } catch (UserError) { echo 'N'; } exit;
 }
@@ -107,17 +112,31 @@ unlink($f);
 // Twelve tills fight over the last five items.
 $f = tempnam(sys_get_temp_dir(), 'r'); db($f); q("INSERT INTO branches(name) VALUES('A')"); q("INSERT INTO users(username,password,role) VALUES('u','x','admin')"); count_stock(save_product(null, ['name' => 'Son', 'price' => '1']), 1, 5, 1);
 $h = []; for ($i = 0; $i < 12; $i++) $h[] = popen(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__FILE__) . ' sell ' . escapeshellarg($f), 'r');
-$out = ''; foreach ($h as $x) { $out .= stream_get_contents($x); pclose($x); } ok(substr_count($out, 'S') === 5 && substr_count($out, 'N') === 7 && stock(1, 1) === 0, "race: $out"); foreach (glob("$f*") as $x) unlink($x);
+$out = ''; foreach ($h as $x) { $out .= stream_get_contents($x); pclose($x); } ok(substr_count($out, 'S') === 5 && substr_count($out, 'N') === 7 && stock(1, 1) === 0, "race: $out"); remove_test_db($f);
+
+// A backup includes current committed WAL data and is independent of later changes.
+$f = tempnam(sys_get_temp_dir(), 'r'); db($f);
+q("INSERT INTO branches(name) VALUES('Main')"); q("INSERT INTO users(username,password,role) VALUES('admin','x','admin')");
+$p = save_product(null, ['name' => 'Snapshot test', 'price' => '12']);
+count_stock($p, 1, 8, 1); make_sale(tok(), 1, 1, [[$p, 2]], 0, 0);
+$copy = backup_database();
+count_stock($p, 1, 3, 1);
+$b = new PDO('sqlite:' . $copy);
+ok($b->query('PRAGMA integrity_check')->fetchColumn() === 'ok', 'backup integrity');
+ok((int)$b->query('SELECT qty FROM stock')->fetchColumn() === 6, 'backup includes current committed stock');
+ok((int)$b->query('SELECT total FROM sales')->fetchColumn() === 2400, 'backup includes sale');
+ok(stock($p, 1) === 3, 'backup does not change active database');
+$b = null; unlink($copy); remove_test_db($f);
 
 // A shop from an older version gets its search names rebuilt when the database is opened.
 $f = tempnam(sys_get_temp_dir(), 'r'); db($f); $p = save_product(null, ['name' => 'Café', 'price' => '1']);
 q("UPDATE products SET name_search='café'"); q("DELETE FROM settings WHERE k='search_version'"); db($f);
-ok(val('SELECT name_search FROM products WHERE id=?', [$p]) === 'cafe' && setting('search_version') === SEARCH_VERSION, 'old search names are rebuilt'); foreach (glob("$f*") as $x) unlink($x);
+ok(val('SELECT name_search FROM products WHERE id=?', [$p]) === 'cafe' && setting('search_version') === SEARCH_VERSION, 'old search names are rebuilt'); remove_test_db($f);
 
 // A shop from before VAT gets the new columns, and its records stay as they were.
 $f = tempnam(sys_get_temp_dir(), 'r'); db($f); q("INSERT INTO branches(name) VALUES('A')"); q("INSERT INTO users(username,password,role) VALUES('u','x','admin')"); $p = save_product(null, ['name' => 'Eski', 'price' => '12']); count_stock($p, 1, 9, 1);
 $s = make_sale(tok(), 1, 1, [[$p, 2]], 0, 0); return_items(tok(), $s, 1, [1 => '1'], 'cash'); foreach (NEW_COLUMNS as [$t, $c]) db()->exec("ALTER TABLE $t DROP COLUMN $c"); $was = [row('SELECT * FROM products'), row('SELECT * FROM sale_items'), row('SELECT * FROM return_items')];
 db($f); foreach (NEW_COLUMNS as [$t, $c]) ok(has_column($t, $c), "$t.$c is added"); foreach (['products', 'sale_items', 'return_items'] as $i => $t) ok(array_intersect_key(row("SELECT * FROM $t"), $was[$i]) === $was[$i], "$t rows are kept");
 $d = date('Y-m-d'); return_items(tok(), $s, 1, [1 => '1'], 'cash'); ok(report($d, $d, null)['vat'] === [] && report($d, $d, null)['sum']['total'] === 0, 'old sales have no VAT and can still be returned');
-save_product($p, ['name' => 'Eski', 'price' => '12', 'vat_rate' => '20']); make_sale(tok(), 1, 1, [[$p, 1]], 0, 0); ok(report($d, $d, null)['vat'] === [['rate' => 2000, 'gross' => 1200, 'vat' => 200]], 'VAT after the upgrade'); foreach (glob("$f*") as $x) unlink($x);
+save_product($p, ['name' => 'Eski', 'price' => '12', 'vat_rate' => '20']); make_sale(tok(), 1, 1, [[$p, 1]], 0, 0); ok(report($d, $d, null)['vat'] === [['rate' => 2000, 'gross' => 1200, 'vat' => 200]], 'VAT after the upgrade'); remove_test_db($f);
 echo $bad ? "$bad of $n checks failed\n" : "All $n checks passed\n"; exit($bad ? 1 : 0);
