@@ -1,14 +1,20 @@
 # Changelog / Sürüm notları
 
-## Unreleased
+## 0.5.0
 
-- Administrators can download a consistent SQLite database backup from Settings without shutting down the shop.
-- Added backup integrity and snapshot tests, and Windows CI coverage.
+- **One-command local launch:** Run `php rafta.php` to start a shop on your computer, or `php rafta.php demo` to explore a ready-made sample shop. PHP 8.1+ with the required extensions must be installed.
+- The demo includes eight fictional products, two branches, example sales and transfers. Each launch uses its own database, generated credentials and separate login sessions; your existing shop remains untouched.
+- **Database backups:** Administrators can download a consistent SQLite snapshot from Settings while the shop stays online. Staff and anonymous visitors cannot download it. Keep backup files private.
+- Added bilingual quick-start and recovery instructions, backup integrity tests, and demo tests on Linux and Windows.
+- Existing shop databases do not require a new schema migration for these features. Back up before upgrading as usual.
 
 ### Türkçe
 
-- Yönetici, mağazayı durdurmadan Ayarlar sayfasından tutarlı SQLite veritabanı yedeği indirebilir.
-- Yedek bütünlüğü ve anlık kopya testleri, Windows CI denetimleri eklendi.
+- **Tek komutla başlatma:** Gerçek yerel mağazan için `php rafta.php`, hazır örnek mağazayı denemek için `php rafta.php demo` komutunu kullan. Gerekli eklentileri açık PHP 8.1 veya üstü kurulu olmalı.
+- Demo sekiz örnek ürün, iki şube, satış ve transfer içerir. Her açılışta ayrı veritabanı, oluşturulan kullanıcı bilgileri ve ayrı oturumlar kullanılır; mevcut mağazana dokunulmaz.
+- **Veritabanı yedeği:** Yönetici mağazayı durdurmadan Ayarlar sayfasından tutarlı SQLite yedeğini indirebilir. Personel ve oturumsuz ziyaretçiler indiremez. Yedekleri gizli tut.
+- Türkçe ve İngilizce başlangıç ve geri yükleme kılavuzları, yedek bütünlüğü testleri ve Windows/Linux demo testleri eklendi.
+- Bu özellikler mevcut mağaza veritabanında yeni bir şema güncellemesi gerektirmez. Her zamanki gibi güncelleme öncesinde yedek al.
 
 ## 0.4.0
 
