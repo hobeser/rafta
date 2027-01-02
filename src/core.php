@@ -35,16 +35,21 @@ function add_columns(): void {
 }
 /** Make a consistent SQLite snapshot, including committed WAL data, without stopping the shop. */
 function backup_database(): string {
-    $path = tempnam(sys_get_temp_dir(), 'rafta-backup-');
-    if ($path === false) throw new UserError('err_backup');
-    @chmod($path, 0600);
+    // The SQLite in macOS refuses a target that exists, even an empty one, so write a new file inside a private folder.
+    $dir = sys_get_temp_dir() . '/rafta-' . bin2hex(random_bytes(16)); $new = "$dir/backup.sqlite"; $path = false;
     try {
-        q('VACUUM INTO ?', [$path]);
+        if (!mkdir($dir, 0700)) throw new RuntimeException('cannot create a temporary folder');
+        q('VACUUM INTO ?', [$new]);
+        @chmod($new, 0600);
+        $path = tempnam(sys_get_temp_dir(), 'rafta-backup-');
+        if ($path === false || !rename($new, $path)) throw new RuntimeException('cannot move the backup');
         return $path;
     } catch (Throwable $e) {
-        @unlink($path);
+        if ($path !== false) @unlink($path);
         error_log('Rafta backup: ' . $e->getMessage());
         throw new UserError('err_backup');
+    } finally {
+        @unlink($new); @rmdir($dir);
     }
 }
 

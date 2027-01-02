@@ -1,5 +1,13 @@
 # Changelog / Sürüm notları
 
+## Unreleased
+
+- Fixed: downloading a database backup failed on a Mac when PHP uses the SQLite that comes with macOS
+
+### Türkçe
+
+- Düzeltildi: PHP, macOS ile gelen SQLite'ı kullanıyorsa Mac'te veritabanı yedeği indirilemiyordu
+
 ## 0.5.0
 
 - **One-command local launch:** Run `php rafta.php` to start a shop on your computer, or `php rafta.php demo` to explore a ready-made sample shop. PHP 8.1+ with the required extensions must be installed.
